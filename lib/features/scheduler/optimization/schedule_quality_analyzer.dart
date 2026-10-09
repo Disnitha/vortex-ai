@@ -78,6 +78,7 @@ class ScheduleQualityAnalyzer {
     }
 
     final scheduledTaskIds = scheduledBlocks
+        .where((block) => !block.isBreak)
         .map((block) => block.taskId)
         .toSet();
 
@@ -159,7 +160,9 @@ class ScheduleQualityAnalyzer {
       for (final task in tasks) task.id: task,
     };
 
-    final sortedBlocks = [...scheduledBlocks]
+    final sortedBlocks = scheduledBlocks
+      .where((block) => !block.isBreak)
+      .toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
     var longTaskSequences = 0;

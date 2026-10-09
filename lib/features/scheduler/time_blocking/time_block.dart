@@ -1,3 +1,4 @@
+
 import '../../../models/scheduled_task.dart';
 
 class TimeBlock {
@@ -5,17 +6,21 @@ class TimeBlock {
   final String taskId;
   final DateTime startTime;
   final DateTime endTime;
+  final ScheduledBlockType blockType;
 
   const TimeBlock({
     required this.id,
     required this.taskId,
     required this.startTime,
     required this.endTime,
+    this.blockType = ScheduledBlockType.task,
   });
 
   Duration get duration {
     return endTime.difference(startTime);
   }
+
+  bool get isBreak => blockType != ScheduledBlockType.task;
 
   bool overlaps(TimeBlock other) {
     return startTime.isBefore(other.endTime) &&
@@ -28,6 +33,7 @@ class TimeBlock {
       taskId: taskId,
       startTime: startTime,
       endTime: endTime,
+      blockType: blockType,
     );
   }
 }

@@ -1,11 +1,8 @@
 import '../../../core/services/schedule_repository.dart';
 import '../../../models/task.dart';
-
 import '../time_blocking/time_block.dart';
-
 import '../optimization/schedule_optimizer.dart';
 import '../optimization/schedule_quality_analyzer.dart';
-
 
 class ScheduleGenerationResult {
   final List<TimeBlock> blocks;
@@ -24,7 +21,6 @@ class ScheduleGenerationService {
   })  : _scheduleRepository =
             scheduleRepository ?? ScheduleRepository.instance,
         _optimizer = optimizer ?? ScheduleOptimizer();
-
 
   final ScheduleRepository _scheduleRepository;
   final ScheduleOptimizer _optimizer;
@@ -53,18 +49,33 @@ class ScheduleGenerationService {
       availableStart,
     );
 
-    // Generate is a full schedule regeneration.
-    // Remove the existing schedule for this day first.
-    if (existingScheduledTasks.isNotEmpty) {
-      await _scheduleRepository.removeScheduledTasksForDate(
-        availableStart,
-      );
-    }
+    final protectedBlocks = existingScheduledTasks.map(
+      (scheduledTask) {
+        return TimeBlock(
+          id: scheduledTask.id,
+          taskId: scheduledTask.taskId,
+          startTime: scheduledTask.startTime,
+          endTime: scheduledTask.endTime,
+          blockType: scheduledTask.blockType,
+        );
+      },
+    ).toList();
+
+    final scheduledTaskIds = protectedBlocks
+        .where((block) => !block.isBreak)
+        .map((block) => block.taskId)
+        .toSet();
+
+    final tasksToSchedule = tasks.where((task) {
+      return task.status == TaskStatus.pending &&
+          !scheduledTaskIds.contains(task.id);
+    }).toList();
 
     final optimizationResult = _optimizer.optimize(
-      tasks: tasks,
+      tasks: tasksToSchedule,
       availableStart: availableStart,
       availableEnd: availableEnd,
+      existingBlocks: protectedBlocks,
     );
 
     for (final block in optimizationResult.blocks) {
@@ -73,9 +84,16 @@ class ScheduleGenerationService {
       );
     }
 
+    final quality = ScheduleQualityAnalyzer().analyze(
+      tasks: tasks,
+      scheduledBlocks: optimizationResult.allBlocks,
+      availableStart: availableStart,
+      availableEnd: availableEnd,
+    );
+
     return ScheduleGenerationResult(
-      blocks: optimizationResult.blocks,
-      quality: optimizationResult.quality,
+      blocks: optimizationResult.allBlocks,
+      quality: quality,
     );
   }
 

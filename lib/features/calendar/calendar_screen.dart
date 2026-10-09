@@ -123,6 +123,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           taskId: scheduledTask.taskId,
           startTime: scheduledTask.startTime,
           endTime: scheduledTask.endTime,
+          blockType: scheduledTask.blockType,
         );
       },
     ).toList();
@@ -388,9 +389,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
                           return _ScheduleCard(
                             scheduledTask: scheduledTask,
-                            task: _findTask(
-                              scheduledTask.taskId,
-                            ),
+                            task: scheduledTask.isBreak
+                                  ? null
+                              : _findTask(scheduledTask.taskId),
                           );
                         },
                       ),
@@ -517,7 +518,9 @@ class _ScheduleCard extends StatelessWidget {
               width: 4,
               height: 72,
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: scheduledTask.isBreak
+                      ? Colors.orange
+                      :AppColors.primary,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -534,7 +537,11 @@ class _ScheduleCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    task?.title ?? 'Unknown task',
+                    scheduledTask.blockType == ScheduledBlockType.shortBreak
+                        ? 'Short Break'
+                        : scheduledTask.blockType == ScheduledBlockType.longBreak
+                            ? 'Long Break'
+                          : task?.title ?? 'Unknown task',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
@@ -542,9 +549,11 @@ class _ScheduleCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    task == null
-                        ? 'Task no longer exists'
-                        : '${task!.category} • '
+                    scheduledTask.isBreak
+                        ? 'Rest time • ${_formatDuration(scheduledTask.duration)}'
+                      : task == null
+                          ? 'Task no longer exists'
+                          : '${task!.category} • '
                             '${_formatDuration(scheduledTask.duration)}',
                     style: const TextStyle(
                       fontSize: 12,

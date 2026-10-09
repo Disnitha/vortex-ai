@@ -5,12 +5,19 @@ import 'schedule_quality_analyzer.dart';
 
 class ScheduleOptimizationResult {
   final List<TimeBlock> blocks;
+  final List<TimeBlock> protectedBlocks;
   final ScheduleQualityResult quality;
 
   const ScheduleOptimizationResult({
     required this.blocks,
+    required this.protectedBlocks,
     required this.quality,
   });
+
+  List<TimeBlock> get allBlocks => [
+        ...protectedBlocks,
+        ...blocks,
+      ];
 }
 
 class ScheduleOptimizer {
@@ -29,17 +36,19 @@ class ScheduleOptimizer {
     required List<Task> tasks,
     required DateTime availableStart,
     required DateTime availableEnd,
+    List<TimeBlock> existingBlocks = const [],
   }) {
     final candidates = <List<TimeBlock>>[];
 
     // Candidate 1: normal AI priority schedule.
-    final prioritySchedule = _coordinator.generateSchedule(
-      tasks: tasks,
-      availableStart: availableStart,
-      availableEnd: availableEnd,
+    candidates.add(
+      _coordinator.generateSchedule(
+        tasks: tasks,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
+      ),
     );
-
-    candidates.add(prioritySchedule);
 
     // Candidate 2: shortest tasks first.
     final shortestFirstTasks = [...tasks]
@@ -54,6 +63,7 @@ class ScheduleOptimizer {
         tasks: shortestFirstTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
         preserveTaskOrder: true,
       ),
     );
@@ -71,6 +81,7 @@ class ScheduleOptimizer {
         tasks: longestFirstTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
         preserveTaskOrder: true,
       ),
     );
@@ -93,12 +104,23 @@ class ScheduleOptimizer {
       }
     }
 
+    final selectedBlocks = bestBlocks ?? existingBlocks;
+
+    final protectedIds = existingBlocks
+        .map((block) => block.id)
+        .toSet();
+
+    final newBlocks = selectedBlocks.where((block) {
+      return !protectedIds.contains(block.id);
+    }).toList();
+
     return ScheduleOptimizationResult(
-      blocks: bestBlocks ?? const [],
+      blocks: newBlocks,
+      protectedBlocks: existingBlocks,
       quality: bestQuality ??
           _qualityAnalyzer.analyze(
             tasks: tasks,
-            scheduledBlocks: const [],
+            scheduledBlocks: existingBlocks,
             availableStart: availableStart,
             availableEnd: availableEnd,
           ),

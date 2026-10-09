@@ -32,6 +32,7 @@ class DailyPlanGenerationService {
           taskId: scheduledTask.taskId,
           startTime: scheduledTask.startTime,
           endTime: scheduledTask.endTime,
+          blockType: scheduledTask.blockType,
         );
       },
     ).toList();
