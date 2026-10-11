@@ -234,6 +234,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     tasks: tasks,
     availableStart: dayStart,
     availableEnd: dayEnd,
+    enableBreaks: true,
   );
 
   final generatedBlocks = generationResult.blocks;

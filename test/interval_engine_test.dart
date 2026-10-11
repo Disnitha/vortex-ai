@@ -128,5 +128,35 @@ void main() {
         throwsArgumentError,
       );
     });
+    test('limits each work session to the configured duration', () {
+  const engine = IntervalEngine();
+  const settings = IntervalSettings(
+    workDurationMinutes: 50,
+  );
+
+  expect(
+    engine.nextWorkSessionMinutes(
+      remainingWorkMinutes: 120,
+      settings: settings,
+    ),
+    50,
+  );
+
+  expect(
+    engine.nextWorkSessionMinutes(
+      remainingWorkMinutes: 30,
+      settings: settings,
+    ),
+    30,
+  );
+
+  expect(
+    engine.nextWorkSessionMinutes(
+      remainingWorkMinutes: 0,
+      settings: settings,
+    ),
+    0,
+  );
+});
   });
 }

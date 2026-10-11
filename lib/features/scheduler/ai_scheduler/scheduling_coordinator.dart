@@ -4,6 +4,7 @@ import '../../../models/scheduled_task.dart';
 import '../../../models/task.dart';
 import '../time_blocking/time_block.dart';
 import '../time_blocking/time_blocking_engine.dart';
+import '../time_blocking/interval_engine.dart';
 import 'ai_scheduler.dart';
 
 class SchedulingCoordinator {
@@ -14,6 +15,7 @@ class SchedulingCoordinator {
         _timeBlockingEngine =
             timeBlockingEngine ?? TimeBlockingEngine();
 
+  final IntervalEngine _intervalEngine = const IntervalEngine();
   final AiScheduler _scheduler;
   final TimeBlockingEngine _timeBlockingEngine;
 
@@ -35,16 +37,10 @@ class SchedulingCoordinator {
         ? [...tasks]
         : _scheduler.prioritizeTasks(tasks);
 
-    final scheduledBlocks = <TimeBlock>[
-      ...existingBlocks,
-    ];
-
-    final remainingTasks = <Task>[
-      ...prioritizedTasks,
-    ];
+    final scheduledBlocks = <TimeBlock>[...existingBlocks];
+    final remainingTasks = <Task>[...prioritizedTasks];
 
     int? lastTaskDuration;
-    var accumulatedWorkMinutes = 0;
     var completedSessions = 0;
 
     while (remainingTasks.isNotEmpty) {
@@ -54,83 +50,115 @@ class SchedulingCoordinator {
         preserveTaskOrder: preserveTaskOrder,
       );
 
-      if (task == null) {
-        break;
-      }
-
-      final timeBlock = _timeBlockingEngine.findAvailableSlot(
-        task: task,
-        availableStart: availableStart,
-        availableEnd: availableEnd,
-        existingBlocks: scheduledBlocks,
-      );
-
+      if (task == null) break;
       remainingTasks.remove(task);
 
-      if (timeBlock == null) {
+      if (!shouldAddBreaks) {
+        final block = _timeBlockingEngine.findAvailableSlot(
+          task: task,
+          availableStart: availableStart,
+          availableEnd: availableEnd,
+          existingBlocks: scheduledBlocks,
+        );
+
+        if (block == null ||
+            (task.deadline != null &&
+                block.endTime.isAfter(task.deadline!))) {
+          continue;
+        }
+
+        scheduledBlocks.add(block);
+        lastTaskDuration = task.estimatedMinutes;
         continue;
       }
 
-      // Never schedule a task beyond its deadline.
-      if (task.deadline != null &&
-          timeBlock.endTime.isAfter(task.deadline!)) {
-        continue;
-      }
+      var remainingWorkMinutes = task.estimatedMinutes;
+      var segmentStart = availableStart;
+      var taskWasScheduled = false;
 
-      scheduledBlocks.add(timeBlock);
-      accumulatedWorkMinutes += task.estimatedMinutes;
-      lastTaskDuration = task.estimatedMinutes;
+      while (remainingWorkMinutes > 0) {
+        final sessionMinutes = _intervalEngine.nextWorkSessionMinutes(
+          remainingWorkMinutes: remainingWorkMinutes,
+          settings: settings,
+        );
 
-      if (!shouldAddBreaks ||
-          remainingTasks.isEmpty ||
-          accumulatedWorkMinutes < settings.workDurationMinutes) {
-        continue;
-      }
+        final sessionTask = Task(
+          id: task.id,
+          title: task.title,
+          estimatedMinutes: sessionMinutes,
+          priority: task.priority,
+          createdAt: task.createdAt,
+          deadline: task.deadline,
+          category: task.category,
+          status: task.status,
+        );
 
-      final isLongBreak =
-          (completedSessions + 1) %
-                  settings.sessionsBeforeLongBreak ==
-              0;
+        final block = _timeBlockingEngine.findAvailableSlot(
+          task: sessionTask,
+          availableStart: segmentStart,
+          availableEnd: availableEnd,
+          existingBlocks: scheduledBlocks,
+        );
 
-      final breakMinutes = isLongBreak
-          ? settings.longBreakMinutes
-          : settings.shortBreakMinutes;
+        if (block == null ||
+            (task.deadline != null &&
+                block.endTime.isAfter(task.deadline!))) {
+          break;
+        }
 
-      if (breakMinutes <= 0) {
-        accumulatedWorkMinutes = 0;
+        final sessionBlock = block.copyWith(
+          id: '${task.id}_${block.startTime.millisecondsSinceEpoch}',
+        );
+        scheduledBlocks.add(sessionBlock);
+        taskWasScheduled = true;
+        remainingWorkMinutes -= sessionMinutes;
+        segmentStart = sessionBlock.endTime;
+
+        if (remainingWorkMinutes <= 0) break;
+
+        final isLongBreak =
+            (completedSessions + 1) % settings.sessionsBeforeLongBreak == 0;
+        final breakMinutes = isLongBreak
+            ? settings.longBreakMinutes
+            : settings.shortBreakMinutes;
+
+        if (breakMinutes <= 0) {
+          completedSessions++;
+          continue;
+        }
+
+        final breakStart = sessionBlock.endTime;
+        final breakEnd = breakStart.add(Duration(minutes: breakMinutes));
+
+        if (breakEnd.isAfter(availableEnd) ||
+            (task.deadline != null && breakEnd.isAfter(task.deadline!))) {
+          break;
+        }
+
+        final breakBlock = TimeBlock(
+          id: 'break_${breakStart.millisecondsSinceEpoch}',
+          taskId: '',
+          startTime: breakStart,
+          endTime: breakEnd,
+          blockType: isLongBreak
+              ? ScheduledBlockType.longBreak
+              : ScheduledBlockType.shortBreak,
+
+        
+        );
+
+        
+
+        if (scheduledBlocks.any(breakBlock.overlaps)) break;
+
+        scheduledBlocks.add(breakBlock);
         completedSessions++;
-        continue;
+        segmentStart = breakEnd;
       }
 
-      final breakStart = timeBlock.endTime;
-      final breakEnd = breakStart.add(
-        Duration(minutes: breakMinutes),
-      );
-
-      final breakBlock = TimeBlock(
-        id: 'break_${breakStart.millisecondsSinceEpoch}',
-        taskId: '',
-        startTime: breakStart,
-        endTime: breakEnd,
-        blockType: isLongBreak
-            ? ScheduledBlockType.longBreak
-            : ScheduledBlockType.shortBreak,
-      );
-
-      final fitsAvailableTime =
-          !breakEnd.isAfter(availableEnd);
-
-      final conflictsWithExistingBlock = scheduledBlocks.any(
-        (block) => breakBlock.overlaps(block),
-      );
-
-      if (!fitsAvailableTime || conflictsWithExistingBlock) {
-        continue;
+      if (taskWasScheduled) {
+        lastTaskDuration = task.estimatedMinutes;
       }
-
-      scheduledBlocks.add(breakBlock);
-      accumulatedWorkMinutes = 0;
-      completedSessions++;
     }
 
     return scheduledBlocks;
@@ -141,40 +169,28 @@ class SchedulingCoordinator {
     required int? lastTaskDuration,
     required bool preserveTaskOrder,
   }) {
-    if (remainingTasks.isEmpty) {
-      return null;
-    }
+    if (remainingTasks.isEmpty) return null;
+    if (preserveTaskOrder) return remainingTasks.first;
 
-    if (preserveTaskOrder) {
-      return remainingTasks.first;
-    }
-
-    // Deadline tasks always take priority.
-    final deadlineTasks = remainingTasks.where(
-      (task) => task.deadline != null,
-    ).toList();
+    final deadlineTasks =
+        remainingTasks.where((task) => task.deadline != null).toList();
 
     if (deadlineTasks.isNotEmpty) {
-      deadlineTasks.sort((a, b) {
-        return a.deadline!.compareTo(b.deadline!);
-      });
-
+      deadlineTasks.sort(
+        (a, b) => a.deadline!.compareTo(b.deadline!),
+      );
       return deadlineTasks.first;
     }
 
-    // After a long task, prefer a shorter task.
     if (lastTaskDuration != null && lastTaskDuration >= 90) {
-      final shorterTasks = remainingTasks.where((task) {
-        return task.estimatedMinutes < lastTaskDuration;
-      }).toList();
+      final shorterTasks = remainingTasks
+          .where((task) => task.estimatedMinutes < lastTaskDuration)
+          .toList();
 
       if (shorterTasks.isNotEmpty) {
-        shorterTasks.sort((a, b) {
-          return a.estimatedMinutes.compareTo(
-            b.estimatedMinutes,
-          );
-        });
-
+        shorterTasks.sort(
+          (a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes),
+        );
         return shorterTasks.first;
       }
     }

@@ -37,6 +37,7 @@ class ScheduleOptimizer {
     required DateTime availableStart,
     required DateTime availableEnd,
     List<TimeBlock> existingBlocks = const [],
+    bool enableBreaks = false,
   }) {
     final candidates = <List<TimeBlock>>[];
 
@@ -47,6 +48,7 @@ class ScheduleOptimizer {
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
+        enableBreaks: enableBreaks,
       ),
     );
 
@@ -64,6 +66,7 @@ class ScheduleOptimizer {
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
+        enableBreaks: enableBreaks,
         preserveTaskOrder: true,
       ),
     );
@@ -82,6 +85,7 @@ class ScheduleOptimizer {
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
+        enableBreaks: enableBreaks,
         preserveTaskOrder: true,
       ),
     );

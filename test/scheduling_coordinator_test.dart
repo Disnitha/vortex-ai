@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/features/scheduler/ai_scheduler/scheduling_coordinator.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
 import 'package:vortex_ai/models/task.dart';
+import 'package:vortex_ai/models/scheduled_task.dart';
 
 void main() {
   final coordinator = SchedulingCoordinator();
@@ -267,5 +268,84 @@ void main() {
     expect(result.length, 2);
     expect(result.first.taskId, '1');
     });
+    
+    test('adds a short break when interval breaks are enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final tasks = [
+        Task(
+          id: '1',
+          title: 'First task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+        Task(
+          id: '2',
+          title: 'Second task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ];
+
+      final result = coordinator.generateSchedule(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final breaks = result.where((block) => block.isBreak).toList();
+
+      expect(breaks, isNotEmpty);
+      expect(
+        breaks.first.blockType,
+        ScheduledBlockType.shortBreak,
+      );
+
+      for (var i = 0; i < result.length; i++) {
+        expect(result[i].startTime.isBefore(start), isFalse);
+        expect(result[i].endTime.isAfter(end), isFalse);
+
+        for (var j = i + 1; j < result.length; j++) {
+          expect(result[i].overlaps(result[j]), isFalse);
+        }
+      }
+    });
+    
+test('splits a long task into work sessions with breaks', () {
+  final start = DateTime(2026, 9, 23, 8, 0);
+  final end = DateTime(2026, 9, 23, 12, 0);
+
+  final task = Task(
+    id: 'long-task',
+    title: 'Long task',
+    estimatedMinutes: 120,
+    createdAt: start,
+  );
+
+  final result = coordinator.generateSchedule(
+    tasks: [task],
+    availableStart: start,
+    availableEnd: end,
+    enableBreaks: true,
+  );
+
+  final workBlocks = result
+      .where((block) => !block.isBreak)
+      .toList()
+    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+  final breakBlocks = result.where((block) => block.isBreak).toList();
+
+  expect(workBlocks.length, 3);
+  expect(
+    workBlocks.map((block) => block.duration.inMinutes).toList(),
+    [50, 50, 20],
+  );
+  expect(breakBlocks.length, 2);
+  expect(workBlocks.every((block) => block.taskId == 'long-task'), isTrue);
+});
+
   });
 }

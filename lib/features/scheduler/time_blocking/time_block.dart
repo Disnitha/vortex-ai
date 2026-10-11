@@ -22,6 +22,22 @@ class TimeBlock {
 
   bool get isBreak => blockType != ScheduledBlockType.task;
 
+  TimeBlock copyWith({
+    String? id,
+    String? taskId,
+    DateTime? startTime,
+    DateTime? endTime,
+    ScheduledBlockType? blockType,
+  }) {
+    return TimeBlock(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      blockType: blockType ?? this.blockType,
+    );
+  }
+
   bool overlaps(TimeBlock other) {
     return startTime.isBefore(other.endTime) &&
         endTime.isAfter(other.startTime);

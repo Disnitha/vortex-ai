@@ -6,6 +6,7 @@ import 'package:hive/hive.dart';
 import 'package:vortex_ai/core/services/schedule_repository.dart';
 import 'package:vortex_ai/features/scheduler/ai_scheduler/schedule_generation_service.dart';
 import 'package:vortex_ai/models/task.dart';
+import 'package:vortex_ai/models/scheduled_task.dart';
 
 void main() {
   late Directory testDirectory;
@@ -257,5 +258,48 @@ void main() {
         isTrue,
       );
     });
+    
+    test('generates and saves interval breaks', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.init();
+      await repository.clearAll();
+
+      final service = ScheduleGenerationService(
+        scheduleRepository: repository,
+      );
+
+      final start = DateTime(2026, 10, 12, 8, 0);
+      final end = DateTime(2026, 10, 12, 12, 0);
+
+      final task = Task(
+        id: 'interval_persistence_task',
+        title: 'Long study session',
+        estimatedMinutes: 120,
+        createdAt: start,
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      
+
+      expect(result.blocks.any((block) => block.isBreak), isTrue);
+
+      final savedTasks = repository.getScheduledTasksForDate(start);
+
+      expect(
+        savedTasks.any(
+          (scheduledTask) =>
+              scheduledTask.blockType == ScheduledBlockType.shortBreak ||
+              scheduledTask.blockType == ScheduledBlockType.longBreak,
+        ),
+        isTrue,
+      );
+    });
+
   });
 }

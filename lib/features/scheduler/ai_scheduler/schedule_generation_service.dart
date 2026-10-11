@@ -43,6 +43,7 @@ class ScheduleGenerationService {
     required List<Task> tasks,
     required DateTime availableStart,
     required DateTime availableEnd,
+    bool enableBreaks = false,
   }) async {
     final existingScheduledTasks =
         _scheduleRepository.getScheduledTasksForDate(
@@ -76,6 +77,7 @@ class ScheduleGenerationService {
       availableStart: availableStart,
       availableEnd: availableEnd,
       existingBlocks: protectedBlocks,
+      enableBreaks: enableBreaks,
     );
 
     for (final block in optimizationResult.blocks) {

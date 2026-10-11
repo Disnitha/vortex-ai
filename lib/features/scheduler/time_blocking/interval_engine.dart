@@ -25,6 +25,26 @@ class ScheduledInterval {
 class IntervalEngine {
   const IntervalEngine();
 
+  
+  int nextWorkSessionMinutes({
+    required int remainingWorkMinutes,
+    required IntervalSettings settings,
+  }) {
+    if (remainingWorkMinutes <= 0) {
+      return 0;
+    }
+
+    if (settings.workDurationMinutes <= 0) {
+      throw ArgumentError(
+        'Work duration must be greater than zero.',
+      );
+    }
+
+    return remainingWorkMinutes < settings.workDurationMinutes
+        ? remainingWorkMinutes
+        : settings.workDurationMinutes;
+  }
+
   List<ScheduledInterval> generateIntervals({
     required DateTime startTime,
     required int totalWorkMinutes,
