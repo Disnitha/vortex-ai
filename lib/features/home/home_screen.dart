@@ -16,7 +16,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with WidgetsBindingObserver {
   final TaskRepository _repository = TaskRepository.instance;
 
   List<Task> get _tasks => _repository.tasks;
@@ -24,13 +25,22 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _repository.addListener(_onTasksChanged);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _repository.removeListener(_onTasksChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
   }
 
   void _onTasksChanged() {
@@ -38,6 +48,21 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {});
     }
   }
+
+  String _getGreeting() {
+    final hour = DateTime.now().hour;
+
+    if (hour >= 5 && hour < 12) {
+      return 'Good morning 👋';
+    } else if (hour >= 12 && hour < 17) {
+      return 'Good afternoon 👋';
+    } else if (hour >= 17 && hour < 21) {
+      return 'Good evening 👋';
+    } else {
+      return 'Working late? 👋';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -67,8 +92,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Good morning 👋',
+              Text(
+                _getGreeting(),
                 style: AppTextStyles.headline,
               ),
 
@@ -275,15 +300,12 @@ class _TaskItem extends StatelessWidget {
       case TaskStatus.pending:
         repository.startTask(task.id);
         break;
-
       case TaskStatus.inProgress:
         repository.completeTask(task.id);
         break;
-
       case TaskStatus.completed:
         repository.reopenTask(task.id);
         break;
-
       case TaskStatus.missed:
         repository.reopenTask(task.id);
         break;
@@ -294,13 +316,10 @@ class _TaskItem extends StatelessWidget {
     switch (task.status) {
       case TaskStatus.pending:
         return 'Start';
-
       case TaskStatus.inProgress:
         return 'Complete';
-
       case TaskStatus.completed:
         return 'Reopen';
-
       case TaskStatus.missed:
         return 'Reopen';
     }
@@ -310,18 +329,14 @@ class _TaskItem extends StatelessWidget {
     switch (task.status) {
       case TaskStatus.pending:
         return Icons.play_arrow_rounded;
-
       case TaskStatus.inProgress:
         return Icons.check_rounded;
-
       case TaskStatus.completed:
         return Icons.replay_rounded;
-
       case TaskStatus.missed:
         return Icons.replay_rounded;
     }
   }
-
 
   Future<void> _editTask(BuildContext context) async {
     await Navigator.push(
@@ -396,7 +411,7 @@ class _TaskItem extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
@@ -477,7 +492,7 @@ class _TaskItem extends StatelessWidget {
                         Text(
                           _statusLabel(task.status),
                           style: TextStyle(
-                          color: statusColor,
+                            color: statusColor,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
