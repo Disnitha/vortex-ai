@@ -7,6 +7,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../models/task.dart';
 import '../tasks/create_task_screen.dart';
 import '../tasks/task_details_screen.dart';
+import '../settings/interval_settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -47,8 +48,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none_rounded),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const IntervalSettingsScreen(),
+                ),
+              );
+            },
+            tooltip: 'Interval Settings',
+            icon: const Icon(Icons.settings_rounded),
           ),
         ],
       ),
