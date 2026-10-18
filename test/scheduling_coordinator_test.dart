@@ -491,6 +491,35 @@ test('splits a long task into work sessions with breaks', () {
         isTrue,
       );
     });
+    test('does not schedule a task when its deadline is before available start', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final task = Task(
+        id: 'overdue-at-start-task',
+        title: 'Already overdue task',
+        estimatedMinutes: 30,
+        createdAt: start,
+        deadline: DateTime(2026, 9, 23, 7, 30),
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final taskBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      expect(
+        taskBlocks,
+        isEmpty,
+        reason: 'A task must not be scheduled after its deadline.',
+      );
+    });
 
     
     test('does not schedule partial work when a break conflicts with an existing event', () {
