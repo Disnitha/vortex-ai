@@ -372,6 +372,85 @@ test('splits a long task into work sessions with breaks', () {
       );
     });
 
+    test('does not keep breaks when a task cannot be fully scheduled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 9, 30);
+
+      final task = Task(
+        id: 'partial-task',
+        title: 'Task requiring two sessions',
+        estimatedMinutes: 100,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      expect(result, isEmpty);
+    });
+    test('does not overlap existing events when scheduling with breaks', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final appointment = TimeBlock(
+        id: 'appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 23, 9, 0),
+        endTime: DateTime(2026, 9, 23, 10, 0),
+      );
+
+      final task = Task(
+        id: 'break-test-task',
+        title: 'Task with breaks',
+        estimatedMinutes: 100,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+          existingBlocks: [appointment],
+        enableBreaks: true,
+      );
+
+      for (final block in result) {
+        if (block.id == appointment.id) continue;
+        expect(block.overlaps(appointment), isFalse);
+      }
+    });
+
+    test('does not add a break after the final work session', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final task = Task(
+        id: 'final-session-task',
+        title: 'Single session task',
+        estimatedMinutes: 30,
+        createdAt: start,
+        deadline: DateTime(2026, 9, 23, 9, 0),
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList();
+      final breakBlocks = result.where((block) => block.isBreak).toList();
+
+      expect(workBlocks.length, 1);
+      expect(workBlocks.single.duration.inMinutes, 30);
+      expect(breakBlocks, isEmpty);
+    });
+
 
   });
 }
