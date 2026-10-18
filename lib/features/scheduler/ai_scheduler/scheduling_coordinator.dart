@@ -75,6 +75,7 @@ class SchedulingCoordinator {
       var remainingWorkMinutes = task.estimatedMinutes;
       var segmentStart = availableStart;
       var taskWasScheduled = false;
+      final taskBlocks = <TimeBlock>[];
 
       while (remainingWorkMinutes > 0) {
         final sessionMinutes = _intervalEngine.nextWorkSessionMinutes(
@@ -109,7 +110,7 @@ class SchedulingCoordinator {
         final sessionBlock = block.copyWith(
           id: '${task.id}_${block.startTime.millisecondsSinceEpoch}',
         );
-        scheduledBlocks.add(sessionBlock);
+        taskBlocks.add(sessionBlock);
         taskWasScheduled = true;
         remainingWorkMinutes -= sessionMinutes;
         segmentStart = sessionBlock.endTime;
@@ -151,12 +152,13 @@ class SchedulingCoordinator {
 
         if (scheduledBlocks.any(breakBlock.overlaps)) break;
 
-        scheduledBlocks.add(breakBlock);
+        taskBlocks.add(breakBlock);
         completedSessions++;
         segmentStart = breakEnd;
       }
 
-      if (taskWasScheduled) {
+      if (taskWasScheduled && remainingWorkMinutes <= 0) {
+        scheduledBlocks.addAll(taskBlocks);
         lastTaskDuration = task.estimatedMinutes;
       }
     }

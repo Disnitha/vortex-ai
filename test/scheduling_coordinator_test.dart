@@ -347,5 +347,31 @@ test('splits a long task into work sessions with breaks', () {
   expect(workBlocks.every((block) => block.taskId == 'long-task'), isTrue);
 });
 
+    
+    test('does not keep partial work when a task cannot be fully scheduled with breaks', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 9, 30);
+
+      final task = Task(
+        id: 'partial-task',
+        title: 'Task requiring two sessions',
+        estimatedMinutes: 100,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      expect(
+        result.where((block) => !block.isBreak),
+        isEmpty,
+      );
+    });
+
+
   });
 }
