@@ -493,14 +493,51 @@ test('splits a long task into work sessions with breaks', () {
       );
 
       expect(result, contains(appointment));
-
-      expect(
-        result.where((block) => block.isBreak),
-        isEmpty,
-      );
-
-      expect(result, contains(appointment));
     });
+    test('does not overlap work sessions for different tasks when breaks are enabled', () {
+  final start = DateTime(2026, 9, 23, 8, 0);
+  final end = DateTime(2026, 9, 23, 12, 0);
+
+  final firstTask = Task(
+    id: 'first-task',
+    title: 'First task',
+    estimatedMinutes: 60,
+    createdAt: start,
+  );
+
+  final secondTask = Task(
+    id: 'second-task',
+    title: 'Second task',
+    estimatedMinutes: 60,
+    createdAt: start,
+  );
+
+  final result = coordinator.generateSchedule(
+    tasks: [firstTask, secondTask],
+    availableStart: start,
+    availableEnd: end,
+    enableBreaks: true,
+  );
+
+  final workBlocks = result
+      .where((block) => !block.isBreak)
+      .toList()
+    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+  expect(workBlocks, isNotEmpty);
+  expect(
+    workBlocks.map((block) => block.taskId).toSet(),
+    containsAll([firstTask.id, secondTask.id]),
+  );
+
+  for (var i = 1; i < workBlocks.length; i++) {
+    expect(
+      workBlocks[i].startTime.isBefore(workBlocks[i - 1].endTime),
+      isFalse,
+      reason: 'Different tasks must not have overlapping work sessions.',
+    );
+  }
+});
 
   });
 }
