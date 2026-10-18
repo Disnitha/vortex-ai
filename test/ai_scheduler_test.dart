@@ -41,8 +41,10 @@ void main() {
       expect(result[1].id, '1');
     });
 
-    test('tasks with deadlines come before tasks without deadlines', () {
-      final now = DateTime.now();
+    
+    test('prioritizes urgent tasks over low-priority tasks with deadlines', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
 
       final noDeadlineTask = Task(
         id: '1',
@@ -57,20 +59,19 @@ void main() {
         title: 'Has deadline',
         priority: TaskPriority.low,
         estimatedMinutes: 60,
-        deadline: now.add(
-          const Duration(days: 2),
-        ),
+        deadline: now.add(const Duration(days: 2)),
         createdAt: now,
       );
 
-      final result = scheduler.prioritizeTasks([
+      final result = fixedScheduler.prioritizeTasks([
         noDeadlineTask,
         deadlineTask,
       ]);
 
-      expect(result.first.id, '2');
-      expect(result[1].id, '1');
+      expect(result.first.id, '1');
+      expect(result[1].id, '2');
     });
+
 
     test('ignores completed and missed tasks', () {
       final now = DateTime.now();
@@ -209,39 +210,6 @@ void main() {
       expect(result.first.id, '2');
       expect(result[1].id, '1');
     });
-    
-    test('prioritizes tasks with deadlines over tasks without deadlines', () {
-      final now = DateTime(2026, 10, 1, 8);
-      final fixedScheduler = AiScheduler(
-        clock: () => now,
-      );
-
-      final urgentTaskWithoutDeadline = Task(
-        id: '1',
-        title: 'Urgent task without deadline',
-        priority: TaskPriority.urgent,
-        estimatedMinutes: 60,
-        createdAt: now,
-      );
-
-      final lowPriorityTaskWithDeadline = Task(
-        id: '2',
-        title: 'Low priority task with deadline',
-        priority: TaskPriority.low,
-        estimatedMinutes: 60,
-        deadline: now.add(const Duration(days: 7)),
-        createdAt: now,
-      );
-
-      final result = fixedScheduler.prioritizeTasks([
-        urgentTaskWithoutDeadline,
-        lowPriorityTaskWithDeadline,
-      ]);
-
-      expect(result.first.id, '2');
-      expect(result[1].id, '1');
-    });
-    
     test('prioritizes longer tasks when scores are equal and deadlines are absent', () {
       final now = DateTime(2026, 10, 1, 8);
       final fixedScheduler = AiScheduler(
@@ -303,6 +271,35 @@ void main() {
       expect(result.first.id, '2');
       expect(result[1].id, '1');
     });
+    
+    test('prioritizes urgent tasks without deadlines over low-priority tasks with distant deadlines', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
 
+      final urgentWithoutDeadline = Task(
+        id: 'urgent',
+        title: 'Urgent task without deadline',
+        priority: TaskPriority.urgent,
+        estimatedMinutes: 60,
+        createdAt: now,
+      );
+
+      final lowPriorityWithDistantDeadline = Task(
+        id: 'low',
+        title: 'Low-priority task with distant deadline',
+        priority: TaskPriority.low,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(days: 7)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        lowPriorityWithDistantDeadline,
+        urgentWithoutDeadline,
+      ]);
+
+      expect(result.first.id, 'urgent');
+      expect(result[1].id, 'low');
+    });
   });
 }

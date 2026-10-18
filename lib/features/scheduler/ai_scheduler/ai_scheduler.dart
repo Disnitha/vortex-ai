@@ -14,15 +14,7 @@ class AiScheduler {
     }).toList();
 
     pendingTasks.sort((a, b) {
-      // Tasks with deadlines always come before tasks
-      // without deadlines.
-      if (a.deadline != null && b.deadline == null) {
-        return -1;
-      }
-
-      if (a.deadline == null && b.deadline != null) {
-        return 1;
-      }
+      
 
       final aScore = _calculateTaskScore(a, now);
       final bScore = _calculateTaskScore(b, now);
@@ -44,18 +36,21 @@ class AiScheduler {
     return pendingTasks;
   }
 
+  
   int _calculateTaskScore(Task task, DateTime now) {
     var score = _priorityScore(task.priority) * 100;
 
     if (task.deadline != null) {
-      final hoursUntilDeadline =
-          task.deadline!.difference(now).inHours;
+      final timeUntilDeadline = task.deadline!.difference(now);
 
-      if (hoursUntilDeadline <= 6) {
+      if (timeUntilDeadline.isNegative ||
+          timeUntilDeadline == Duration.zero) {
+        score += 120;
+      } else if (timeUntilDeadline <= const Duration(hours: 6)) {
         score += 80;
-      } else if (hoursUntilDeadline <= 24) {
+      } else if (timeUntilDeadline <= const Duration(hours: 24)) {
         score += 50;
-      } else if (hoursUntilDeadline <= 48) {
+      } else if (timeUntilDeadline <= const Duration(hours: 48)) {
         score += 25;
       }
     }
@@ -66,6 +61,7 @@ class AiScheduler {
 
     return score;
   }
+
 
   int _priorityScore(TaskPriority priority) {
     switch (priority) {
