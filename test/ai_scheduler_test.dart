@@ -272,5 +272,37 @@ void main() {
       expect(result.first.id, '2');
       expect(result[1].id, '1');
     });
+    
+    test('prioritizes a deadline within six hours over one beyond six hours when scores differ by urgency', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final beyondSixHours = Task(
+        id: '1',
+        title: 'Deadline in 6 hours 59 minutes',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 6, minutes: 59)),
+        createdAt: now,
+      );
+
+      final withinSixHours = Task(
+        id: '2',
+        title: 'Deadline in 5 hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 5)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        beyondSixHours,
+        withinSixHours,
+      ]);
+
+      expect(result.first.id, '2');
+      expect(result[1].id, '1');
+    });
+
   });
 }
