@@ -635,8 +635,69 @@ test('splits a long task into work sessions with breaks', () {
 
       expect(result, contains(appointment));
     });
+    test('reschedules breaks around multiple existing appointments', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 11, 0);
 
-    
+      final firstAppointment = TimeBlock(
+        id: 'appointment-1',
+        taskId: 'appointment-task-1',
+        startTime: DateTime(2026, 9, 23, 8, 50),
+        endTime: DateTime(2026, 9, 23, 9, 10),
+      );
+
+      final secondAppointment = TimeBlock(
+        id: 'appointment-2',
+        taskId: 'appointment-task-2',
+        startTime: DateTime(2026, 9, 23, 9, 20),
+        endTime: DateTime(2026, 9, 23, 9, 40),
+      );
+
+      final task = Task(
+        id: 'multiple-appointments-task',
+        title: 'Task with multiple appointments',
+        estimatedMinutes: 100,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [firstAppointment, secondAppointment],
+        enableBreaks: true,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      final breakBlocks = result.where((block) => block.isBreak).toList();
+
+      expect(
+        workBlocks.fold<int>(
+          0,
+          (total, block) => total + block.duration.inMinutes,
+        ),
+        100,
+      );
+
+      expect(breakBlocks, isNotEmpty);
+
+      for (final block in [...workBlocks, ...breakBlocks]) {
+        expect(block.overlaps(firstAppointment), isFalse);
+        expect(block.overlaps(secondAppointment), isFalse);
+      }
+
+      for (final workBlock in workBlocks) {
+        expect(workBlock.endTime.isAfter(deadline), isFalse);
+      }
+
+      expect(result, contains(firstAppointment));
+      expect(result, contains(secondAppointment));
+    });
     test('does not schedule partial work when a break conflicts with an existing event', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
