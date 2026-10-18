@@ -125,5 +125,44 @@ void main() {
       expect(result!.startTime, DateTime(2026, 9, 22, 10, 10));
       expect(result.endTime, DateTime(2026, 9, 22, 11, 10));
     });
+        test('returns null when task duration is zero', () {
+      final engine = TimeBlockingEngine();
+
+      final task = Task(
+        id: 'task_zero',
+        title: 'Invalid zero-duration task',
+        estimatedMinutes: 0,
+        createdAt: DateTime(2026, 9, 22, 9, 0),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: DateTime(2026, 9, 22, 9, 0),
+        availableEnd: DateTime(2026, 9, 12, 12, 0),
+        existingBlocks: [],
+      );
+
+      expect(result, isNull);
+    });
+
+    test('returns null when task duration is negative', () {
+      final engine = TimeBlockingEngine();
+
+      final task = Task(
+        id: 'task_negative',
+        title: 'Invalid negative-duration task',
+        estimatedMinutes: -15,
+        createdAt: DateTime(2026, 9, 22, 9, 0),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: DateTime(2026, 9, 22, 9, 0),
+        availableEnd: DateTime(2026, 9, 22, 12, 0),
+        existingBlocks: [],
+      );
+
+      expect(result, isNull);
+    });
   });
 }
