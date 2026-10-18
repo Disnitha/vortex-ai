@@ -1,3 +1,4 @@
+
 import '../../../core/services/schedule_repository.dart';
 import '../../../models/task.dart';
 import '../time_blocking/time_block.dart';
@@ -29,11 +30,13 @@ class ScheduleGenerationService {
     required List<Task> tasks,
     required DateTime availableStart,
     required DateTime availableEnd,
+    bool enableBreaks = false,
   }) async {
     final result = await generateScheduleWithQuality(
       tasks: tasks,
       availableStart: availableStart,
       availableEnd: availableEnd,
+      enableBreaks: enableBreaks,
     );
 
     return result.blocks;
@@ -46,21 +49,17 @@ class ScheduleGenerationService {
     bool enableBreaks = false,
   }) async {
     final existingScheduledTasks =
-        _scheduleRepository.getScheduledTasksForDate(
-      availableStart,
-    );
+        _scheduleRepository.getScheduledTasksForDate(availableStart);
 
-    final protectedBlocks = existingScheduledTasks.map(
-      (scheduledTask) {
-        return TimeBlock(
-          id: scheduledTask.id,
-          taskId: scheduledTask.taskId,
-          startTime: scheduledTask.startTime,
-          endTime: scheduledTask.endTime,
-          blockType: scheduledTask.blockType,
-        );
-      },
-    ).toList();
+    final protectedBlocks = existingScheduledTasks.map((scheduledTask) {
+      return TimeBlock(
+        id: scheduledTask.id,
+        taskId: scheduledTask.taskId,
+        startTime: scheduledTask.startTime,
+        endTime: scheduledTask.endTime,
+        blockType: scheduledTask.blockType,
+      );
+    }).toList();
 
     final scheduledTaskIds = protectedBlocks
         .where((block) => !block.isBreak)
@@ -81,9 +80,7 @@ class ScheduleGenerationService {
     );
 
     for (final block in optimizationResult.blocks) {
-      await _scheduleRepository.addScheduledTask(
-        block.toScheduledTask(),
-      );
+      await _scheduleRepository.addScheduledTask(block.toScheduledTask());
     }
 
     final quality = ScheduleQualityAnalyzer().analyze(
@@ -110,9 +107,7 @@ class ScheduleGenerationService {
       availableEnd: availableEnd,
     );
 
-    if (generatedBlocks.isEmpty) {
-      return null;
-    }
+    if (generatedBlocks.isEmpty) return null;
 
     return generatedBlocks.first;
   }
