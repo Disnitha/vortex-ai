@@ -104,5 +104,45 @@ void main() {
       expect(result.length, 1);
       expect(result.first.id, '1');
     });
+
+    
+    test('uses the injected clock when prioritizing deadlines', () {
+      final fixedNow = DateTime(2026, 10, 1, 8);
+
+      final fixedScheduler = AiScheduler(
+        clock: () => fixedNow,
+      );
+
+      final laterDeadlineTask = Task(
+        id: '1',
+        title: 'Later deadline',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: fixedNow.add(
+          const Duration(hours: 48),
+        ),
+        createdAt: fixedNow,
+      );
+
+      final urgentDeadlineTask = Task(
+        id: '2',
+        title: 'Urgent deadline',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: fixedNow.add(
+          const Duration(hours: 4),
+        ),
+        createdAt: fixedNow,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        laterDeadlineTask,
+        urgentDeadlineTask,
+      ]);
+
+      expect(result.first.id, '2');
+      expect(result[1].id, '1');
+    });
+
   });
 }

@@ -1,9 +1,13 @@
 import '../../../models/task.dart';
 
 class AiScheduler {
-  const AiScheduler();
+  const AiScheduler({this.clock});
+
+  final DateTime Function()? clock;
 
   List<Task> prioritizeTasks(List<Task> tasks) {
+    final now = clock?.call() ?? DateTime.now();
+
     final pendingTasks = tasks.where((task) {
       return task.status == TaskStatus.pending ||
           task.status == TaskStatus.inProgress;
@@ -20,8 +24,8 @@ class AiScheduler {
         return 1;
       }
 
-      final aScore = _calculateTaskScore(a);
-      final bScore = _calculateTaskScore(b);
+      final aScore = _calculateTaskScore(a, now);
+      final bScore = _calculateTaskScore(b, now);
 
       final scoreComparison = bScore.compareTo(aScore);
 
@@ -34,20 +38,18 @@ class AiScheduler {
         return a.deadline!.compareTo(b.deadline!);
       }
 
-      return b.estimatedMinutes.compareTo(
-        a.estimatedMinutes,
-      );
+      return b.estimatedMinutes.compareTo(a.estimatedMinutes);
     });
 
     return pendingTasks;
   }
 
-  int _calculateTaskScore(Task task) {
+  int _calculateTaskScore(Task task, DateTime now) {
     var score = _priorityScore(task.priority) * 100;
 
     if (task.deadline != null) {
       final hoursUntilDeadline =
-          task.deadline!.difference(DateTime.now()).inHours;
+          task.deadline!.difference(now).inHours;
 
       if (hoursUntilDeadline <= 6) {
         score += 80;
