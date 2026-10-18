@@ -301,5 +301,36 @@ void main() {
       expect(result.first.id, 'urgent');
       expect(result[1].id, 'low');
     });
+    
+    test('prioritizes overdue tasks over urgent tasks without deadlines', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final urgentTaskWithoutDeadline = Task(
+        id: 'urgent',
+        title: 'Urgent task without deadline',
+        priority: TaskPriority.urgent,
+        estimatedMinutes: 60,
+        createdAt: now,
+      );
+
+      final overdueLowPriorityTask = Task(
+        id: 'overdue',
+        title: 'Overdue low-priority task',
+        priority: TaskPriority.low,
+        estimatedMinutes: 60,
+        deadline: now.subtract(const Duration(hours: 2)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        urgentTaskWithoutDeadline,
+        overdueLowPriorityTask,
+      ]);
+
+      expect(result.first.id, 'overdue');
+      expect(result[1].id, 'urgent');
+    });
+
   });
 }

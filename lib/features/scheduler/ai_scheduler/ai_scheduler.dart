@@ -45,7 +45,7 @@ class AiScheduler {
 
       if (timeUntilDeadline.isNegative ||
           timeUntilDeadline == Duration.zero) {
-        score += 120;
+        score += 350;
       } else if (timeUntilDeadline <= const Duration(hours: 6)) {
         score += 80;
       } else if (timeUntilDeadline <= const Duration(hours: 24)) {
