@@ -450,7 +450,57 @@ test('splits a long task into work sessions with breaks', () {
       expect(workBlocks.single.duration.inMinutes, 30);
       expect(breakBlocks, isEmpty);
     });
+    
+    test('does not schedule partial work when a break conflicts with an existing event', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
 
+      final appointment = TimeBlock(
+        id: 'appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 23, 8, 50),
+        endTime: DateTime(2026, 9, 23, 9, 10),
+      );
+
+      final task = Task(
+        id: 'break-conflict-task',
+        title: 'Task with break conflict',
+        estimatedMinutes: 100,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [appointment],
+        enableBreaks: true,
+      );
+
+      expect(
+        result.where((block) => !block.isBreak),
+        hasLength(1),
+      );
+
+      expect(
+        result.where((block) => !block.isBreak).single.id,
+        appointment.id,
+      );
+
+      expect(
+        result.where((block) => block.isBreak),
+        isEmpty,
+      );
+
+      expect(result, contains(appointment));
+
+      expect(
+        result.where((block) => block.isBreak),
+        isEmpty,
+      );
+
+      expect(result, contains(appointment));
+    });
 
   });
 }
