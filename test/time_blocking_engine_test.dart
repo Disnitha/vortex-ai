@@ -94,5 +94,36 @@ void main() {
 
       expect(result, isNull);
     });
+    test('finds a slot immediately after an oddly timed appointment', () {
+      final engine = TimeBlockingEngine();
+
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 12, 0);
+
+      final task = Task(
+        id: 'task_4',
+        title: 'Study session',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final existingBlock = TimeBlock(
+        id: 'existing_odd_time',
+        taskId: 'existing_task',
+        startTime: DateTime(2026, 9, 22, 9, 0),
+        endTime: DateTime(2026, 9, 22, 10, 10),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [existingBlock],
+      );
+
+      expect(result, isNotNull);
+      expect(result!.startTime, DateTime(2026, 9, 22, 10, 10));
+      expect(result.endTime, DateTime(2026, 9, 22, 11, 10));
+    });
   });
 }

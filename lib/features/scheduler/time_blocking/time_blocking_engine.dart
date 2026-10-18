@@ -1,3 +1,4 @@
+
 import '../../../models/task.dart';
 import 'time_block.dart';
 
@@ -8,36 +9,46 @@ class TimeBlockingEngine {
     required DateTime availableEnd,
     required List<TimeBlock> existingBlocks,
   }) {
-    final duration = Duration(
-      minutes: task.estimatedMinutes,
-    );
-
-    DateTime candidateStart = availableStart;
-
-    while (candidateStart.add(duration).isBefore(availableEnd) ||
-        candidateStart.add(duration).isAtSameMomentAs(availableEnd)) {
-      final candidateEnd = candidateStart.add(duration);
-
-      final candidateBlock = TimeBlock(
-        id: '${task.id}_${candidateStart.millisecondsSinceEpoch}',
-        taskId: task.id,
-        startTime: candidateStart,
-        endTime: candidateEnd,
-      );
-
-      final hasOverlap = existingBlocks.any(
-        (block) => candidateBlock.overlaps(block),
-      );
-
-      if (!hasOverlap) {
-        return candidateBlock;
-      }
-
-      candidateStart = candidateStart.add(
-        const Duration(minutes: 15),
-      );
+    if (task.estimatedMinutes <= 0) {
+      return null;
     }
 
-    return null;
+    final duration = Duration(minutes: task.estimatedMinutes);
+    var candidateStart = availableStart;
+
+    while (true) {
+      final candidateEnd = candidateStart.add(duration);
+
+      if (candidateEnd.isAfter(availableEnd)) {
+        return null;
+      }
+
+      final overlappingBlock = existingBlocks
+          .where((block) {
+            return candidateStart.isBefore(block.endTime) &&
+                candidateEnd.isAfter(block.startTime);
+          })
+          .fold<TimeBlock?>(
+            null,
+            (earliest, block) {
+              if (earliest == null ||
+                  block.endTime.isBefore(earliest.endTime)) {
+                return block;
+              }
+              return earliest;
+            },
+          );
+
+      if (overlappingBlock == null) {
+        return TimeBlock(
+          id: '${task.id}_${candidateStart.millisecondsSinceEpoch}',
+          taskId: task.id,
+          startTime: candidateStart,
+          endTime: candidateEnd,
+        );
+      }
+
+      candidateStart = overlappingBlock.endTime;
+    }
   }
 }
