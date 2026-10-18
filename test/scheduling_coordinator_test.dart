@@ -232,7 +232,7 @@ void main() {
     final start = DateTime(2026, 9, 23, 8, 0);
     final end = DateTime(2026, 9, 23, 13, 0);
 
-    final now = DateTime.now();
+    final now = DateTime(2026, 9, 23, 8, 0);
 
     final urgentTask = Task(
       id: '1',
