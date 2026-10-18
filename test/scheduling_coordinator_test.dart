@@ -520,6 +520,62 @@ test('splits a long task into work sessions with breaks', () {
         reason: 'A task must not be scheduled after its deadline.',
       );
     });
+    test('does not schedule a zero-duration task when breaks are enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final task = Task(
+        id: 'zero-duration-task',
+        title: 'Zero-duration task',
+        estimatedMinutes: 0,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final taskBlocks = result
+          .where((block) => block.taskId == task.id)
+          .toList();
+
+      expect(
+        taskBlocks,
+        isEmpty,
+        reason: 'A zero-duration task must not create work or break blocks.',
+      );
+    });
+    test('does not schedule a negative-duration task when breaks are enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final task = Task(
+        id: 'negative-duration-task',
+        title: 'Negative-duration task',
+        estimatedMinutes: -30,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final taskBlocks = result
+          .where((block) => block.taskId == task.id)
+          .toList();
+
+      expect(
+        taskBlocks,
+        isEmpty,
+        reason: 'A negative-duration task must not create work or break blocks.',
+      );
+    });
 
     
     test('does not schedule partial work when a break conflicts with an existing event', () {
