@@ -576,6 +576,65 @@ test('splits a long task into work sessions with breaks', () {
         reason: 'A negative-duration task must not create work or break blocks.',
       );
     });
+    
+    test('moves a conflicting break after an appointment and completes the task', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 11, 0);
+
+      final appointment = TimeBlock(
+        id: 'appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 23, 8, 50),
+        endTime: DateTime(2026, 9, 23, 9, 10),
+      );
+
+      final task = Task(
+        id: 'break-reschedule-task',
+        title: 'Task with rescheduled break',
+        estimatedMinutes: 100,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [appointment],
+        enableBreaks: true,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      final breakBlocks = result
+          .where((block) => block.isBreak)
+          .toList();
+
+      expect(workBlocks, isNotEmpty);
+      expect(
+        workBlocks.fold<int>(
+          0,
+          (total, block) => total + block.duration.inMinutes,
+        ),
+        100,
+      );
+
+      expect(breakBlocks, isNotEmpty);
+
+      for (final block in workBlocks) {
+        expect(block.endTime.isAfter(deadline), isFalse);
+      }
+
+      for (final block in [...workBlocks, ...breakBlocks]) {
+        expect(block.overlaps(appointment), isFalse);
+      }
+
+      expect(result, contains(appointment));
+    });
 
     
     test('does not schedule partial work when a break conflicts with an existing event', () {
@@ -594,6 +653,7 @@ test('splits a long task into work sessions with breaks', () {
         title: 'Task with break conflict',
         estimatedMinutes: 100,
         createdAt: start,
+        deadline: DateTime(2026, 9, 23, 9, 30),
       );
 
       final result = coordinator.generateSchedule(
@@ -622,49 +682,49 @@ test('splits a long task into work sessions with breaks', () {
       expect(result, contains(appointment));
     });
     test('does not overlap work sessions for different tasks when breaks are enabled', () {
-  final start = DateTime(2026, 9, 23, 8, 0);
-  final end = DateTime(2026, 9, 23, 12, 0);
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
 
-  final firstTask = Task(
-    id: 'first-task',
-    title: 'First task',
-    estimatedMinutes: 60,
-    createdAt: start,
-  );
+      final firstTask = Task(
+        id: 'first-task',
+        title: 'First task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
 
-  final secondTask = Task(
-    id: 'second-task',
-    title: 'Second task',
-    estimatedMinutes: 60,
-    createdAt: start,
-  );
+      final secondTask = Task(
+        id: 'second-task',
+        title: 'Second task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
 
-  final result = coordinator.generateSchedule(
-    tasks: [firstTask, secondTask],
-    availableStart: start,
-    availableEnd: end,
-    enableBreaks: true,
-  );
+      final result = coordinator.generateSchedule(
+        tasks: [firstTask, secondTask],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
 
-  final workBlocks = result
-      .where((block) => !block.isBreak)
-      .toList()
-    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      final workBlocks = result
+          .where((block) => !block.isBreak)
+          .toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
-  expect(workBlocks, isNotEmpty);
-  expect(
-    workBlocks.map((block) => block.taskId).toSet(),
-    containsAll([firstTask.id, secondTask.id]),
-  );
+      expect(workBlocks, isNotEmpty);
+      expect(
+        workBlocks.map((block) => block.taskId).toSet(),
+        containsAll([firstTask.id, secondTask.id]),
+      );
 
-  for (var i = 1; i < workBlocks.length; i++) {
-    expect(
-      workBlocks[i].startTime.isBefore(workBlocks[i - 1].endTime),
-      isFalse,
-      reason: 'Different tasks must not have overlapping work sessions.',
-    );
-  }
-});
+      for (var i = 1; i < workBlocks.length; i++) {
+        expect(
+          workBlocks[i].startTime.isBefore(workBlocks[i - 1].endTime),
+          isFalse,
+          reason: 'Different tasks must not have overlapping work sessions.',
+        );
+      }
+    });
 
   });
 }

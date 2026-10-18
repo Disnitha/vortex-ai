@@ -129,32 +129,40 @@ class SchedulingCoordinator {
         }
 
         final breakStart = sessionBlock.endTime;
-        final breakEnd = breakStart.add(Duration(minutes: breakMinutes));
 
-        if (breakEnd.isAfter(availableEnd) ||
-            (task.deadline != null && breakEnd.isAfter(task.deadline!))) {
+        final breakTask = Task(
+          id: 'break_${breakStart.millisecondsSinceEpoch}',
+          title: 'Break',
+          estimatedMinutes: breakMinutes,
+          createdAt: breakStart,
+        );
+
+        final breakSlot = _timeBlockingEngine.findAvailableSlot(
+          task: breakTask,
+          availableStart: breakStart,
+          availableEnd: availableEnd,
+          existingBlocks: [...scheduledBlocks, ...taskBlocks],
+        );
+
+        if (breakSlot == null ||
+              (task.deadline != null &&
+                breakSlot.endTime.isAfter(task.deadline!))) {
           break;
         }
-
+    
         final breakBlock = TimeBlock(
-          id: 'break_${breakStart.millisecondsSinceEpoch}',
+          id: 'break_${breakSlot.startTime.millisecondsSinceEpoch}',
           taskId: '',
-          startTime: breakStart,
-          endTime: breakEnd,
+          startTime: breakSlot.startTime,
+          endTime: breakSlot.endTime,
           blockType: isLongBreak
               ? ScheduledBlockType.longBreak
               : ScheduledBlockType.shortBreak,
-
-        
         );
-
         
-
-        if (scheduledBlocks.any(breakBlock.overlaps)) break;
-
         taskBlocks.add(breakBlock);
         completedSessions++;
-        segmentStart = breakEnd;
+        segmentStart = breakBlock.endTime;
       }
 
       if (taskWasScheduled && remainingWorkMinutes <= 0) {
