@@ -451,6 +451,48 @@ test('splits a long task into work sessions with breaks', () {
       expect(breakBlocks, isEmpty);
     });
     
+    test('finishes work before the task deadline when breaks are enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 0);
+
+      final task = Task(
+        id: 'deadline-task',
+        title: 'Urgent deadline task',
+        estimatedMinutes: 30,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      expect(workBlocks, isNotEmpty);
+
+      for (final block in workBlocks) {
+        expect(
+          block.endTime.isAfter(deadline),
+          isFalse,
+          reason: 'Work must not finish after its task deadline.',
+        );
+      }
+
+      expect(
+        workBlocks.last.endTime.isAtSameMomentAs(deadline) ||
+            workBlocks.last.endTime.isBefore(deadline),
+        isTrue,
+      );
+    });
+
+    
     test('does not schedule partial work when a break conflicts with an existing event', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
