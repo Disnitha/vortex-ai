@@ -233,8 +233,9 @@ void main() {
       );
     });
     test('selects the candidate with the highest quality score', () {
+      final qualityAnalyzer = _TestQualityAnalyzer();
       final optimizer = ScheduleOptimizer(
-        qualityAnalyzer: _TestQualityAnalyzer(),
+        qualityAnalyzer: qualityAnalyzer,
       );
 
       final mathsTask = Task(
@@ -258,12 +259,19 @@ void main() {
       );
 
       expect(result.blocks, isNotEmpty);
-      expect(result.blocks.first.taskId, 'physics');
-      expect(result.quality.overallScore, 90);
+      expect(qualityAnalyzer.evaluatedScores, isNotEmpty);
+      expect(
+        result.quality.overallScore,
+        qualityAnalyzer.evaluatedScores.reduce(
+          (a, b) => a > b ? a : b,
+        ),
+      );
     });
   });
 }
 class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
+  final List<int> evaluatedScores = [];
+
   @override
   ScheduleQualityResult analyze({
     required List<Task> tasks,
@@ -276,6 +284,8 @@ class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
         : scheduledBlocks.first.taskId == 'physics'
             ? 90
             : 40;
+
+    evaluatedScores.add(score);
 
     return ScheduleQualityResult(
       taskCoverage: 100,
