@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/features/scheduler/optimization/schedule_optimizer.dart';
 import 'package:vortex_ai/models/task.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
+import 'package:vortex_ai/features/scheduler/optimization/schedule_quality_analyzer.dart';
+
 
 void main() {
   group('ScheduleOptimizer', () {
@@ -230,5 +232,58 @@ void main() {
         isFalse,
       );
     });
+    test('selects the candidate with the highest quality score', () {
+      final optimizer = ScheduleOptimizer(
+        qualityAnalyzer: _TestQualityAnalyzer(),
+      );
+
+      final mathsTask = Task(
+        id: 'maths',
+        title: 'Maths',
+        estimatedMinutes: 30,
+        createdAt: DateTime(2026, 10, 20),
+      );
+
+      final physicsTask = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 20),
+      );
+
+      final result = optimizer.optimize(
+        tasks: [mathsTask, physicsTask],
+        availableStart: DateTime(2026, 10, 20, 9, 0),
+        availableEnd: DateTime(2026, 10, 20, 12, 0),
+      );
+
+      expect(result.blocks, isNotEmpty);
+      expect(result.blocks.first.taskId, 'physics');
+      expect(result.quality.overallScore, 90);
+    });
   });
+}
+class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
+  @override
+  ScheduleQualityResult analyze({
+    required List<Task> tasks,
+    required List<TimeBlock> scheduledBlocks,
+    required DateTime availableStart,
+    required DateTime availableEnd,
+  }) {
+    final score = scheduledBlocks.isEmpty
+        ? 10
+        : scheduledBlocks.first.taskId == 'physics'
+            ? 90
+            : 40;
+
+    return ScheduleQualityResult(
+      taskCoverage: 100,
+      deadlineSafety: 100,
+      conflictScore: 100,
+      workloadBalance: 100,
+      timeUtilization: 100,
+      overallScore: score,
+    );
+  }
 }
