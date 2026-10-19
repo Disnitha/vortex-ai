@@ -189,5 +189,46 @@ void main() {
         75,
       );
     });
+    test('schedules feasible tasks when another task misses its deadline', () {
+      final optimizer = ScheduleOptimizer();
+
+      final start = DateTime(2026, 10, 12, 7, 0);
+      final end = DateTime(2026, 10, 12, 10, 0);
+
+      final tasks = [
+        Task(
+          id: 'impossible',
+          title: 'Impossible Task',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 120,
+          deadline: DateTime(2026, 10, 12, 8, 0),
+          createdAt: DateTime(2026, 10, 12),
+        ),
+        Task(
+          id: 'feasible',
+          title: 'Feasible Task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 12, 10, 0),
+          createdAt: DateTime(2026, 10, 12),
+        ),
+      ];
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(
+        result.blocks.any((block) => block.taskId == 'feasible'),
+        isTrue,
+      );
+
+      expect(
+        result.blocks.any((block) => block.taskId == 'impossible'),
+        isFalse,
+      );
+    });
   });
 }
