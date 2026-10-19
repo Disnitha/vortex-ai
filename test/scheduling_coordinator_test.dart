@@ -106,19 +106,11 @@ void main() {
 
       expect(result.length, 2);
 
-      final newBlock = result.firstWhere(
-        (block) => block.taskId == '1',
-      );
+      final newBlock = result.firstWhere((block) => block.taskId == '1');
 
-      expect(
-        newBlock.startTime,
-        DateTime(2026, 9, 23, 10, 0),
-      );
+      expect(newBlock.startTime, DateTime(2026, 9, 23, 10, 0));
 
-      expect(
-        newBlock.endTime,
-        DateTime(2026, 9, 23, 11, 0),
-      );
+      expect(newBlock.endTime, DateTime(2026, 9, 23, 11, 0));
     });
 
     test('schedules smaller tasks when a larger task cannot fit', () {
@@ -171,10 +163,7 @@ void main() {
       );
 
       final result = coordinator.generateSchedule(
-        tasks: [
-          urgentLongTask,
-          lowShortTask,
-        ],
+        tasks: [urgentLongTask, lowShortTask],
         availableStart: start,
         availableEnd: end,
       );
@@ -184,91 +173,81 @@ void main() {
       expect(result.first.startTime, start);
     });
 
-  test('schedules multiple tasks without overlap', () {
-    final start = DateTime(2026, 9, 23, 8, 0);
-    final end = DateTime(2026, 9, 23, 14, 0);
+    test('schedules multiple tasks without overlap', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 14, 0);
 
-    final tasks = [
-      Task(
+      final tasks = [
+        Task(
+          id: '1',
+          title: 'Long task',
+          priority: TaskPriority.high,
+          estimatedMinutes: 120,
+          createdAt: start,
+        ),
+        Task(
+          id: '2',
+          title: 'Short task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+        Task(
+          id: '3',
+          title: 'Another task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 120,
+          createdAt: start,
+        ),
+      ];
+
+      final result = coordinator.generateSchedule(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      for (var i = 0; i < result.length; i++) {
+        for (var j = i + 1; j < result.length; j++) {
+          expect(result[i].overlaps(result[j]), isFalse);
+        }
+      }
+    });
+
+    test('respects urgent deadline over workload preference', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 13, 0);
+
+      final now = DateTime(2026, 9, 23, 8, 0);
+
+      final urgentTask = Task(
         id: '1',
-        title: 'Long task',
-        priority: TaskPriority.high,
+        title: 'Urgent task',
+        priority: TaskPriority.medium,
         estimatedMinutes: 120,
+        deadline: now.add(const Duration(hours: 4)),
         createdAt: start,
-      ),
-      Task(
+      );
+
+      final shortTask = Task(
         id: '2',
         title: 'Short task',
         priority: TaskPriority.medium,
-        estimatedMinutes: 60,
+        estimatedMinutes: 30,
+        deadline: now.add(const Duration(days: 2)),
         createdAt: start,
-      ),
-      Task(
-        id: '3',
-        title: 'Another task',
-        priority: TaskPriority.medium,
-        estimatedMinutes: 120,
-        createdAt: start,
-      ),
-    ];
+      );
 
-    final result = coordinator.generateSchedule(
-      tasks: tasks,
-      availableStart: start,
-      availableEnd: end,
-    );
+      final result = coordinator.generateSchedule(
+        tasks: [shortTask, urgentTask],
+        availableStart: start,
+        availableEnd: end,
+      );
 
-    for (var i = 0; i < result.length; i++) {
-      for (var j = i + 1; j < result.length; j++) {
-        expect(
-          result[i].overlaps(result[j]),
-          isFalse,
-        );
-      }
-    }
-  });
-
-  test('respects urgent deadline over workload preference', () {
-    final start = DateTime(2026, 9, 23, 8, 0);
-    final end = DateTime(2026, 9, 23, 13, 0);
-
-    final now = DateTime(2026, 9, 23, 8, 0);
-
-    final urgentTask = Task(
-      id: '1',
-      title: 'Urgent task',
-      priority: TaskPriority.medium,
-      estimatedMinutes: 120,
-      deadline: now.add(
-        const Duration(hours: 4),
-      ),
-      createdAt: start,
-    );
-
-    final shortTask = Task(
-      id: '2',
-      title: 'Short task',
-      priority: TaskPriority.medium,
-      estimatedMinutes: 30,
-      deadline: now.add(
-        const Duration(days: 2),
-      ),
-      createdAt: start,
-    );
-
-    final result = coordinator.generateSchedule(
-      tasks: [
-        shortTask,
-        urgentTask,
-      ],
-      availableStart: start,
-      availableEnd: end,
-    );
-
-    expect(result.length, 2);
-    expect(result.first.taskId, '1');
+      expect(result.length, 2);
+      expect(result.first.taskId, '1');
     });
-    
+
     test('adds a short break when interval breaks are enabled', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -298,10 +277,7 @@ void main() {
       final breaks = result.where((block) => block.isBreak).toList();
 
       expect(breaks, isNotEmpty);
-      expect(
-        breaks.first.blockType,
-        ScheduledBlockType.shortBreak,
-      );
+      expect(breaks.first.blockType, ScheduledBlockType.shortBreak);
 
       for (var i = 0; i < result.length; i++) {
         expect(result[i].startTime.isBefore(start), isFalse);
@@ -312,42 +288,40 @@ void main() {
         }
       }
     });
-    
-test('splits a long task into work sessions with breaks', () {
-  final start = DateTime(2026, 9, 23, 8, 0);
-  final end = DateTime(2026, 9, 23, 12, 0);
 
-  final task = Task(
-    id: 'long-task',
-    title: 'Long task',
-    estimatedMinutes: 120,
-    createdAt: start,
-  );
+    test('splits a long task into work sessions with breaks', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
 
-  final result = coordinator.generateSchedule(
-    tasks: [task],
-    availableStart: start,
-    availableEnd: end,
-    enableBreaks: true,
-  );
+      final task = Task(
+        id: 'long-task',
+        title: 'Long task',
+        estimatedMinutes: 120,
+        createdAt: start,
+      );
 
-  final workBlocks = result
-      .where((block) => !block.isBreak)
-      .toList()
-    ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
 
-  final breakBlocks = result.where((block) => block.isBreak).toList();
+      final workBlocks = result.where((block) => !block.isBreak).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
-  expect(workBlocks.length, 3);
-  expect(
-    workBlocks.map((block) => block.duration.inMinutes).toList(),
-    [50, 50, 20],
-  );
-  expect(breakBlocks.length, 2);
-  expect(workBlocks.every((block) => block.taskId == 'long-task'), isTrue);
-});
+      final breakBlocks = result.where((block) => block.isBreak).toList();
 
-    
+      expect(workBlocks.length, 3);
+      expect(workBlocks.map((block) => block.duration.inMinutes).toList(), [
+        50,
+        50,
+        20,
+      ]);
+      expect(breakBlocks.length, 2);
+      expect(workBlocks.every((block) => block.taskId == 'long-task'), isTrue);
+    });
+
     test('does not keep partial work when a task cannot be fully scheduled with breaks', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 9, 30);
@@ -366,10 +340,7 @@ test('splits a long task into work sessions with breaks', () {
         enableBreaks: true,
       );
 
-      expect(
-        result.where((block) => !block.isBreak),
-        isEmpty,
-      );
+      expect(result.where((block) => !block.isBreak), isEmpty);
     });
 
     test('does not keep breaks when a task cannot be fully scheduled', () {
@@ -414,7 +385,7 @@ test('splits a long task into work sessions with breaks', () {
         tasks: [task],
         availableStart: start,
         availableEnd: end,
-          existingBlocks: [appointment],
+        existingBlocks: [appointment],
         enableBreaks: true,
       );
 
@@ -450,7 +421,7 @@ test('splits a long task into work sessions with breaks', () {
       expect(workBlocks.single.duration.inMinutes, 30);
       expect(breakBlocks, isEmpty);
     });
-    
+
     test('finishes work before the task deadline when breaks are enabled', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -491,35 +462,38 @@ test('splits a long task into work sessions with breaks', () {
         isTrue,
       );
     });
-    test('does not schedule a task when its deadline is before available start', () {
-      final start = DateTime(2026, 9, 23, 8, 0);
-      final end = DateTime(2026, 9, 23, 12, 0);
+    test(
+      'does not schedule a task when its deadline is before available start',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 12, 0);
 
-      final task = Task(
-        id: 'overdue-at-start-task',
-        title: 'Already overdue task',
-        estimatedMinutes: 30,
-        createdAt: start,
-        deadline: DateTime(2026, 9, 23, 7, 30),
-      );
+        final task = Task(
+          id: 'overdue-at-start-task',
+          title: 'Already overdue task',
+          estimatedMinutes: 30,
+          createdAt: start,
+          deadline: DateTime(2026, 9, 23, 7, 30),
+        );
 
-      final result = coordinator.generateSchedule(
-        tasks: [task],
-        availableStart: start,
-        availableEnd: end,
-        enableBreaks: true,
-      );
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: true,
+        );
 
-      final taskBlocks = result
-          .where((block) => block.taskId == task.id && !block.isBreak)
-          .toList();
+        final taskBlocks = result
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
 
-      expect(
-        taskBlocks,
-        isEmpty,
-        reason: 'A task must not be scheduled after its deadline.',
-      );
-    });
+        expect(
+          taskBlocks,
+          isEmpty,
+          reason: 'A task must not be scheduled after its deadline.',
+        );
+      },
+    );
     test('does not schedule a zero-duration task when breaks are enabled', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -548,93 +522,99 @@ test('splits a long task into work sessions with breaks', () {
         reason: 'A zero-duration task must not create work or break blocks.',
       );
     });
-    test('does not schedule a negative-duration task when breaks are enabled', () {
-      final start = DateTime(2026, 9, 23, 8, 0);
-      final end = DateTime(2026, 9, 23, 12, 0);
+    test(
+      'does not schedule a negative-duration task when breaks are enabled',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 12, 0);
 
-      final task = Task(
-        id: 'negative-duration-task',
-        title: 'Negative-duration task',
-        estimatedMinutes: -30,
-        createdAt: start,
-      );
+        final task = Task(
+          id: 'negative-duration-task',
+          title: 'Negative-duration task',
+          estimatedMinutes: -30,
+          createdAt: start,
+        );
 
-      final result = coordinator.generateSchedule(
-        tasks: [task],
-        availableStart: start,
-        availableEnd: end,
-        enableBreaks: true,
-      );
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: true,
+        );
 
-      final taskBlocks = result
-          .where((block) => block.taskId == task.id)
-          .toList();
+        final taskBlocks = result
+            .where((block) => block.taskId == task.id)
+            .toList();
 
-      expect(
-        taskBlocks,
-        isEmpty,
-        reason: 'A negative-duration task must not create work or break blocks.',
-      );
-    });
-    
-    test('moves a conflicting break after an appointment and completes the task', () {
-      final start = DateTime(2026, 9, 23, 8, 0);
-      final end = DateTime(2026, 9, 23, 12, 0);
-      final deadline = DateTime(2026, 9, 23, 11, 0);
+        expect(
+          taskBlocks,
+          isEmpty,
+          reason:
+              'A negative-duration task must not create work or break blocks.',
+        );
+      },
+    );
 
-      final appointment = TimeBlock(
-        id: 'appointment',
-        taskId: 'appointment-task',
-        startTime: DateTime(2026, 9, 23, 8, 50),
-        endTime: DateTime(2026, 9, 23, 9, 10),
-      );
+    test(
+      'moves a conflicting break after an appointment and completes the task',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 12, 0);
+        final deadline = DateTime(2026, 9, 23, 11, 0);
 
-      final task = Task(
-        id: 'break-reschedule-task',
-        title: 'Task with rescheduled break',
-        estimatedMinutes: 100,
-        createdAt: start,
-        deadline: deadline,
-      );
+        final appointment = TimeBlock(
+          id: 'appointment',
+          taskId: 'appointment-task',
+          startTime: DateTime(2026, 9, 23, 8, 50),
+          endTime: DateTime(2026, 9, 23, 9, 10),
+        );
 
-      final result = coordinator.generateSchedule(
-        tasks: [task],
-        availableStart: start,
-        availableEnd: end,
-        existingBlocks: [appointment],
-        enableBreaks: true,
-      );
+        final task = Task(
+          id: 'break-reschedule-task',
+          title: 'Task with rescheduled break',
+          estimatedMinutes: 100,
+          createdAt: start,
+          deadline: deadline,
+        );
 
-      final workBlocks = result
-          .where((block) => block.taskId == task.id && !block.isBreak)
-          .toList()
-        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          existingBlocks: [appointment],
+          enableBreaks: true,
+        );
 
-      final breakBlocks = result
-          .where((block) => block.isBreak)
-          .toList();
+        final workBlocks =
+            result
+                .where((block) => block.taskId == task.id && !block.isBreak)
+                .toList()
+              ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
-      expect(workBlocks, isNotEmpty);
-      expect(
-        workBlocks.fold<int>(
-          0,
-          (total, block) => total + block.duration.inMinutes,
-        ),
-        100,
-      );
+        final breakBlocks = result.where((block) => block.isBreak).toList();
 
-      expect(breakBlocks, isNotEmpty);
+        expect(workBlocks, isNotEmpty);
+        expect(
+          workBlocks.fold<int>(
+            0,
+            (total, block) => total + block.duration.inMinutes,
+          ),
+          100,
+        );
 
-      for (final block in workBlocks) {
-        expect(block.endTime.isAfter(deadline), isFalse);
-      }
+        expect(breakBlocks, isNotEmpty);
 
-      for (final block in [...workBlocks, ...breakBlocks]) {
-        expect(block.overlaps(appointment), isFalse);
-      }
+        for (final block in workBlocks) {
+          expect(block.endTime.isAfter(deadline), isFalse);
+        }
 
-      expect(result, contains(appointment));
-    });
+        for (final block in [...workBlocks, ...breakBlocks]) {
+          expect(block.overlaps(appointment), isFalse);
+        }
+
+        expect(result, contains(appointment));
+      },
+    );
     test('reschedules breaks around multiple existing appointments', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -725,20 +705,11 @@ test('splits a long task into work sessions with breaks', () {
         enableBreaks: true,
       );
 
-      expect(
-        result.where((block) => !block.isBreak),
-        hasLength(1),
-      );
+      expect(result.where((block) => !block.isBreak), hasLength(1));
 
-      expect(
-        result.where((block) => !block.isBreak).single.id,
-        appointment.id,
-      );
+      expect(result.where((block) => !block.isBreak).single.id, appointment.id);
 
-      expect(
-        result.where((block) => block.isBreak),
-        isEmpty,
-      );
+      expect(result.where((block) => block.isBreak), isEmpty);
 
       expect(result, contains(appointment));
     });
@@ -767,9 +738,7 @@ test('splits a long task into work sessions with breaks', () {
         enableBreaks: true,
       );
 
-      final workBlocks = result
-          .where((block) => !block.isBreak)
-          .toList()
+      final workBlocks = result.where((block) => !block.isBreak).toList()
         ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
       expect(workBlocks, isNotEmpty);
@@ -786,10 +755,10 @@ test('splits a long task into work sessions with breaks', () {
         );
       }
     });
-    
+
     test('does not schedule work that cannot finish before its deadline', () {
       final start = DateTime(2026, 9, 23, 8, 0);
-    final end = DateTime(2026, 9, 23, 12, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
       final deadline = DateTime(2026, 9, 23, 8, 30);
 
       final task = Task(
@@ -812,7 +781,7 @@ test('splits a long task into work sessions with breaks', () {
         reason: 'Work must not be scheduled beyond its deadline.',
       );
     });
-    
+
     test('does not schedule a task past its deadline when an appointment blocks the available time', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -845,9 +814,9 @@ test('splits a long task into work sessions with breaks', () {
         result.where((block) => block.taskId == task.id),
         isEmpty,
         reason: 'The task cannot fit in the 15 minutes before its deadline.',
-    );
+      );
     });
-    
+
     test('schedules a feasible task when another task cannot fit before its deadline', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 10, 0);
@@ -885,7 +854,38 @@ test('splits a long task into work sessions with breaks', () {
         hasLength(1),
       );
     });
+    test('preserves input task order when preserveTaskOrder is enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
 
+      final laterDeadlineTask = Task(
+        id: 'later',
+        title: 'Later deadline',
+        estimatedMinutes: 30,
+        deadline: DateTime(2026, 9, 25),
+        createdAt: start,
+      );
 
+      final earlierDeadlineTask = Task(
+        id: 'earlier',
+        title: 'Earlier deadline',
+        estimatedMinutes: 30,
+        deadline: DateTime(2026, 9, 24),
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [laterDeadlineTask, earlierDeadlineTask],
+        availableStart: start,
+        availableEnd: end,
+        preserveTaskOrder: true,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList();
+
+      expect(workBlocks, hasLength(2));
+      expect(workBlocks[0].taskId, 'later');
+      expect(workBlocks[1].taskId, 'earlier');
+    });
   });
 }
