@@ -90,6 +90,35 @@ void main() {
       expect(result.taskCoverage, 50);
       expect(result.overallScore, lessThan(100));
     });
+    test('detects partially scheduled tasks', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 120,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'block_1',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 0),
+          endTime: DateTime(2026, 10, 5, 10, 15),
+        ),
+      ];
+
+      final analyzer = ScheduleQualityAnalyzer();
+
+      final result = analyzer.analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 14, 0),
+      );
+
+      expect(result.taskCoverage, lessThan(100));
+    });
+
 
     test('detects a task scheduled beyond its deadline', () {
       final tasks = [

@@ -68,7 +68,6 @@ class ScheduleQualityAnalyzer {
       overallScore: overallScore,
     );
   }
-
   int _calculateTaskCoverage(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
@@ -77,20 +76,36 @@ class ScheduleQualityAnalyzer {
       return 100;
     }
 
-    final scheduledTaskIds = scheduledBlocks
-        .where((block) => !block.isBreak)
-        .map((block) => block.taskId)
-        .toSet();
+    var totalCoverage = 0.0;
 
-    final scheduledCount = tasks.where(
-      (task) => scheduledTaskIds.contains(task.id),
-    ).length;
+    for (final task in tasks) {
+      final estimatedMinutes = task.estimatedMinutes;
 
-    return ((scheduledCount / tasks.length) * 100)
-        .round()
-        .clamp(0, 100);
+      if (estimatedMinutes <= 0) {
+        totalCoverage += 100;
+        continue;
+      }
+
+      final taskBlocks = scheduledBlocks.where(
+        (block) =>
+            block.taskId == task.id &&
+            !block.isBreak &&
+            block.duration.inMinutes > 0,
+      );
+
+      final scheduledMinutes = taskBlocks.fold<int>(
+        0,
+        (total, block) => total + block.duration.inMinutes,
+      );
+
+      final taskCoverage =
+          (scheduledMinutes / estimatedMinutes * 100).clamp(0, 100);
+
+      totalCoverage += taskCoverage;
+    }
+
+    return (totalCoverage / tasks.length).round().clamp(0, 100);
   }
-
   int _calculateDeadlineSafety(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
