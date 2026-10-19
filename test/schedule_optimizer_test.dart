@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:vortex_ai/features/scheduler/optimization/schedule_optimizer.dart';
 import 'package:vortex_ai/models/task.dart';
+import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
 
 void main() {
   group('ScheduleOptimizer', () {
@@ -153,6 +154,40 @@ void main() {
       );
 
       expect(result.blocks, isEmpty);
+    });
+    test('includes protected blocks in schedule quality scoring', () {
+      final optimizer = ScheduleOptimizer();
+
+      final start = DateTime(2026, 10, 20, 9, 0);
+      final end = DateTime(2026, 10, 20, 11, 0);
+
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 20),
+      );
+
+      final protectedBlock = TimeBlock(
+        id: 'protected_block',
+        taskId: 'existing_event',
+        startTime: start,
+        endTime: start.add(const Duration(minutes: 30)),
+      );
+
+      final result = optimizer.optimize(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [protectedBlock],
+      );
+
+      expect(result.protectedBlocks, contains(protectedBlock));
+      expect(result.allBlocks, contains(protectedBlock));
+      expect(
+        result.quality.timeUtilization,
+        75,
+      );
     });
   });
 }
