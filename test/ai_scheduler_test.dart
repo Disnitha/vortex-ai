@@ -361,6 +361,65 @@ void main() {
       expect(result.first.id, 'urgent');
       expect(result[1].id, 'low');
     });
+    test('prioritizes tasks overdue for longer when priority and status match', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
 
+      final slightlyOverdue = Task(
+        id: 'slightly-overdue',
+        title: 'Slightly overdue task',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.subtract(const Duration(minutes: 30)),
+        createdAt: now,
+      );
+
+      final severelyOverdue = Task(
+        id: 'severely-overdue',
+        title: 'Severely overdue task',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.subtract(const Duration(days: 3)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        slightlyOverdue,
+        severelyOverdue,
+      ]);
+
+      expect(result.first.id, 'severely-overdue');
+      expect(result[1].id, 'slightly-overdue');
+    });
+    test('long-overdue tasks can outrank higher-priority overdue tasks', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final slightlyOverdueHighPriority = Task(
+        id: 'high',
+        title: 'High-priority task overdue by 30 minutes',
+        priority: TaskPriority.high,
+        estimatedMinutes: 60,
+        deadline: now.subtract(const Duration(minutes: 30)),
+        createdAt: now,
+      );
+
+      final severelyOverdueLowPriority = Task(
+        id: 'low',
+        title: 'Low-priority task overdue by 3 days',
+        priority: TaskPriority.low,
+        estimatedMinutes: 60,
+        deadline: now.subtract(const Duration(days: 3)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        slightlyOverdueHighPriority,
+        severelyOverdueLowPriority,
+      ]);
+
+      expect(result.first.id, 'low');
+      expect(result[1].id, 'high');
+    });
   });
 }

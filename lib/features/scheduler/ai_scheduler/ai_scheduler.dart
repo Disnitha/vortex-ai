@@ -45,7 +45,11 @@ class AiScheduler {
 
       if (timeUntilDeadline.isNegative ||
           timeUntilDeadline == Duration.zero) {
-        score += 350;
+        final overdueDuration = now.difference(task.deadline!);
+        final overdueHours = overdueDuration.inHours;
+        final overdueBonus = (overdueHours * 10).clamp(0, 600);
+
+        score += 350 + overdueBonus;
       } else if (timeUntilDeadline <= const Duration(hours: 6)) {
         score += 80;
       } else if (timeUntilDeadline <= const Duration(hours: 24)) {
