@@ -213,18 +213,38 @@ class ScheduleQualityAnalyzer {
       return 0;
     }
 
-    final scheduledMinutes = scheduledBlocks
+    final workBlocks = scheduledBlocks
         .where((block) => !block.isBreak)
-        .fold<int>(
-          0,
-          (total, block) => total + block.duration.inMinutes,
-        );
+        .where((block) => block.duration.inMinutes > 0)
+        .toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+    if (workBlocks.isEmpty) {
+      return 0;
+    }
+
+    var occupiedStart = workBlocks.first.startTime;
+    var occupiedEnd = workBlocks.first.endTime;
+    var scheduledMinutes = 0;
+
+    for (final block in workBlocks.skip(1)) {
+      if (!block.startTime.isAfter(occupiedEnd)) {
+        if (block.endTime.isAfter(occupiedEnd)) {
+          occupiedEnd = block.endTime;
+        }
+      } else {
+        scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+        occupiedStart = block.startTime;
+        occupiedEnd = block.endTime;
+      }
+    }
+
+    scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
 
     return ((scheduledMinutes / availableMinutes) * 100)
         .round()
         .clamp(0, 100);
   }
-
   int _calculateOverallScore({
     required int taskCoverage,
     required int deadlineSafety,

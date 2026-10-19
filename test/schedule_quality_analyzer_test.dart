@@ -257,5 +257,37 @@ void main() {
 
       expect(result.timeUtilization, 50);
     }) ;
+    test('does not double-count overlapping blocks in time utilization', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'block_one',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 0),
+          endTime: DateTime(2026, 10, 5, 11, 0),
+        ),
+        TimeBlock(
+          id: 'block_two',
+          taskId: 'maths',
+          startTime: DateTime(2026, 10, 5, 10, 30),
+          endTime: DateTime(2026, 10, 5, 11, 30),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 12, 0),
+      );
+
+      expect(result.timeUtilization, 75);
+    });
   });
 }
