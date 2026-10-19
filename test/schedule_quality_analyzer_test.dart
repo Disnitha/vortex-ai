@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/features/scheduler/optimization/schedule_quality_analyzer.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
 import 'package:vortex_ai/models/task.dart';
+import 'package:vortex_ai/models/scheduled_task.dart';
 
 void main() {
   group('ScheduleQualityAnalyzer', () {
@@ -189,5 +190,72 @@ void main() {
       expect(result.taskCoverage, 0);
       expect(result.overallScore, lessThan(100));
     });
+    
+    test('checks the final work block when a task is split', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 120,
+        deadline: DateTime(2026, 10, 5, 12, 0),
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'physics_part_1',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 0),
+          endTime: DateTime(2026, 10, 5, 11, 0),
+        ),
+        TimeBlock(
+          id: 'physics_part_2',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 11, 30),
+          endTime: DateTime(2026, 10, 5, 12, 30),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 13, 0),
+      );
+
+      expect(result.deadlineSafety, 0);
+    });
+    test('excludes break blocks from time utilization', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'physics_work',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 0),
+          endTime: DateTime(2026, 10, 5, 11, 0),
+        ),
+        TimeBlock(
+          id: 'short_break',
+          taskId: 'break',
+          startTime: DateTime(2026, 10, 5, 11, 0),
+          endTime: DateTime(2026, 10, 5, 11, 15),
+          blockType: ScheduledBlockType.shortBreak,
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 12, 0),
+      );
+
+      expect(result.timeUtilization, 50);
+    }) ;
   });
 }

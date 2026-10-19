@@ -106,13 +106,24 @@ class ScheduleQualityAnalyzer {
     var safeTasks = 0;
 
     for (final task in tasksWithDeadlines) {
-      final block = _findBlockForTask(
-        task.id,
-        scheduledBlocks,
+      final taskBlocks = scheduledBlocks
+          .where(
+            (block) =>
+                block.taskId == task.id && !block.isBreak,
+          )
+          .toList();
+
+      if (taskBlocks.isEmpty) {
+        continue;
+      }
+
+      taskBlocks.sort(
+        (a, b) => a.endTime.compareTo(b.endTime),
       );
 
-      if (block != null &&
-          !block.endTime.isAfter(task.deadline!)) {
+      final finalBlock = taskBlocks.last;
+
+      if (!finalBlock.endTime.isAfter(task.deadline!)) {
         safeTasks++;
       }
     }
@@ -202,10 +213,12 @@ class ScheduleQualityAnalyzer {
       return 0;
     }
 
-    final scheduledMinutes = scheduledBlocks.fold<int>(
-      0,
-      (total, block) => total + block.duration.inMinutes,
-    );
+    final scheduledMinutes = scheduledBlocks
+        .where((block) => !block.isBreak)
+        .fold<int>(
+          0,
+          (total, block) => total + block.duration.inMinutes,
+        );
 
     return ((scheduledMinutes / availableMinutes) * 100)
         .round()
@@ -227,18 +240,5 @@ class ScheduleQualityAnalyzer {
         (timeUtilization * 10);
 
     return (score / 100).round().clamp(0, 100);
-  }
-
-  TimeBlock? _findBlockForTask(
-    String taskId,
-    List<TimeBlock> scheduledBlocks,
-  ) {
-    for (final block in scheduledBlocks) {
-      if (block.taskId == taskId) {
-        return block;
-      }
-    }
-
-    return null;
   }
 }

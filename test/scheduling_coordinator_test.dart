@@ -786,6 +786,106 @@ test('splits a long task into work sessions with breaks', () {
         );
       }
     });
+    
+    test('does not schedule work that cannot finish before its deadline', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+    final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 8, 30);
+
+      final task = Task(
+        id: 'tight-deadline-task',
+        title: 'Task that cannot meet its deadline',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(
+        result.where((block) => block.taskId == task.id),
+        isEmpty,
+        reason: 'Work must not be scheduled beyond its deadline.',
+      );
+    });
+    
+    test('does not schedule a task past its deadline when an appointment blocks the available time', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 0);
+
+      final appointment = TimeBlock(
+        id: 'busy-appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 23, 8, 0),
+        endTime: DateTime(2026, 9, 23, 8, 45),
+      );
+
+      final task = Task(
+        id: 'deadline-conflict-task',
+        title: 'Task that cannot fit before deadline',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [appointment],
+      );
+
+      expect(result, contains(appointment));
+      expect(
+        result.where((block) => block.taskId == task.id),
+        isEmpty,
+        reason: 'The task cannot fit in the 15 minutes before its deadline.',
+    );
+    });
+    
+    test('schedules a feasible task when another task cannot fit before its deadline', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final impossibleTask = Task(
+        id: 'impossible-task',
+        title: 'Task with an impossible deadline',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: DateTime(2026, 9, 23, 8, 30),
+        priority: TaskPriority.urgent,
+      );
+
+      final feasibleTask = Task(
+        id: 'feasible-task',
+        title: 'Task that can be completed',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: DateTime(2026, 9, 23, 10, 0),
+        priority: TaskPriority.medium,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [impossibleTask, feasibleTask],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(
+        result.where((block) => block.taskId == impossibleTask.id),
+        isEmpty,
+      );
+      expect(
+        result.where((block) => block.taskId == feasibleTask.id),
+        hasLength(1),
+      );
+    });
+
 
   });
 }

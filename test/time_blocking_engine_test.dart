@@ -164,5 +164,77 @@ void main() {
 
       expect(result, isNull);
     });
+    
+    test('finds a conflict-free slot with overlapping unsorted blocks', () {
+      final engine = TimeBlockingEngine();
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 13, 0);
+
+      final task = Task(
+        id: 'overlap-test-task',
+        title: 'Study session',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final laterBlock = TimeBlock(
+        id: 'later-block',
+        taskId: 'appointment-2',
+        startTime: DateTime(2026, 9, 22, 10, 0),
+        endTime: DateTime(2026, 9, 22, 11, 0),
+      );
+
+      final earlierBlock = TimeBlock(
+        id: 'earlier-block',
+        taskId: 'appointment-1',
+        startTime: DateTime(2026, 9, 22, 9, 30),
+        endTime: DateTime(2026, 9, 22, 10, 30),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [laterBlock, earlierBlock],
+      );
+    
+      expect(result, isNotNull);
+      expect(result!.startTime, DateTime(2026, 9, 22, 11, 0));
+      expect(result.endTime, DateTime(2026, 9, 22, 12, 0));
+      expect(result.overlaps(laterBlock), isFalse);
+      expect(result.overlaps(earlierBlock), isFalse);
+    });
+    
+    test('starts a task exactly when an appointment ends', () {
+      final engine = TimeBlockingEngine();
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 12, 0);
+
+      final task = Task(
+        id: 'adjacent-task',
+        title: 'Study session',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final appointment = TimeBlock(
+        id: 'morning-appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 22, 9, 0),
+        endTime: DateTime(2026, 9, 22, 10, 0),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [appointment],
+      );
+
+      expect(result, isNotNull);
+      expect(result!.startTime, appointment.endTime);
+      expect(result.endTime, DateTime(2026, 9, 22, 11, 0));
+      expect(result.overlaps(appointment), isFalse);
+    });
   });
 }
