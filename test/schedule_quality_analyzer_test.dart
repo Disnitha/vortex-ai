@@ -123,6 +123,42 @@ void main() {
       expect(result.deadlineSafety, 0);
       expect(result.overallScore, lessThan(100));
     });
+    test('detects a split task whose final block ends after its deadline', () {
+      final tasks = [
+        Task(
+          id: 'physics',
+          title: 'Physics',
+          estimatedMinutes: 120,
+          deadline: DateTime(2026, 10, 5, 11, 0),
+          createdAt: DateTime(2026, 10, 5),
+        ),
+      ];
+
+      final blocks = [
+        TimeBlock(
+          id: 'physics_part_1',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 9, 0),
+          endTime: DateTime(2026, 10, 5, 10, 0),
+        ),
+        TimeBlock(
+          id: 'physics_part_2',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 30),
+          endTime: DateTime(2026, 10, 5, 11, 30),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: tasks,
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 9, 0),
+        availableEnd: DateTime(2026, 10, 5, 13, 0),
+      );
+
+      expect(result.deadlineSafety, 0);
+      expect(result.overallScore, lessThan(100));
+    });
 
     test('detects overlapping scheduled blocks', () {
       final tasks = [
