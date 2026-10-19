@@ -5,7 +5,6 @@ import 'package:vortex_ai/models/task.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
 import 'package:vortex_ai/features/scheduler/optimization/schedule_quality_analyzer.dart';
 
-
 void main() {
   group('ScheduleOptimizer', () {
     test('returns an optimized schedule', () {
@@ -35,21 +34,9 @@ void main() {
         ),
       ];
 
-      final start = DateTime(
-        2026,
-        10,
-        10,
-        7,
-        0,
-      );
+      final start = DateTime(2026, 10, 10, 7, 0);
 
-      final end = DateTime(
-        2026,
-        10,
-        10,
-        23,
-        59,
-      );
+      final end = DateTime(2026, 10, 10, 23, 59);
 
       final result = optimizer.optimize(
         tasks: tasks,
@@ -85,21 +72,9 @@ void main() {
         ),
       ];
 
-      final start = DateTime(
-        2026,
-        10,
-        11,
-        7,
-        0,
-      );
+      final start = DateTime(2026, 10, 11, 7, 0);
 
-      final end = DateTime(
-        2026,
-        10,
-        11,
-        13,
-        0,
-      );
+      final end = DateTime(2026, 10, 11, 13, 0);
 
       final result = optimizer.optimize(
         tasks: tasks,
@@ -109,10 +84,7 @@ void main() {
 
       for (var i = 0; i < result.blocks.length; i++) {
         for (var j = i + 1; j < result.blocks.length; j++) {
-          expect(
-            result.blocks[i].overlaps(result.blocks[j]),
-            isFalse,
-          );
+          expect(result.blocks[i].overlaps(result.blocks[j]), isFalse);
         }
       }
     });
@@ -120,13 +92,7 @@ void main() {
     test('respects task deadlines', () {
       final optimizer = ScheduleOptimizer();
 
-      final deadline = DateTime(
-        2026,
-        10,
-        12,
-        8,
-        0,
-      );
+      final deadline = DateTime(2026, 10, 12, 8, 0);
 
       final task = Task(
         id: 'deadline_task',
@@ -139,20 +105,8 @@ void main() {
 
       final result = optimizer.optimize(
         tasks: [task],
-        availableStart: DateTime(
-          2026,
-          10,
-          12,
-          7,
-          0,
-        ),
-        availableEnd: DateTime(
-          2026,
-          10,
-          12,
-          23,
-          59,
-        ),
+        availableStart: DateTime(2026, 10, 12, 7, 0),
+        availableEnd: DateTime(2026, 10, 12, 23, 59),
       );
 
       expect(result.blocks, isEmpty);
@@ -186,10 +140,7 @@ void main() {
 
       expect(result.protectedBlocks, contains(protectedBlock));
       expect(result.allBlocks, contains(protectedBlock));
-      expect(
-        result.quality.timeUtilization,
-        75,
-      );
+      expect(result.quality.timeUtilization, 75);
     });
     test('schedules feasible tasks when another task misses its deadline', () {
       final optimizer = ScheduleOptimizer();
@@ -222,10 +173,7 @@ void main() {
         availableEnd: end,
       );
 
-      expect(
-        result.blocks.any((block) => block.taskId == 'feasible'),
-        isTrue,
-      );
+      expect(result.blocks.any((block) => block.taskId == 'feasible'), isTrue);
 
       expect(
         result.blocks.any((block) => block.taskId == 'impossible'),
@@ -234,9 +182,7 @@ void main() {
     });
     test('selects the candidate with the highest quality score', () {
       final qualityAnalyzer = _TestQualityAnalyzer();
-      final optimizer = ScheduleOptimizer(
-        qualityAnalyzer: qualityAnalyzer,
-      );
+      final optimizer = ScheduleOptimizer(qualityAnalyzer: qualityAnalyzer);
 
       final mathsTask = Task(
         id: 'maths',
@@ -259,18 +205,22 @@ void main() {
       );
 
       expect(result.blocks, isNotEmpty);
-      expect(qualityAnalyzer.evaluatedScores, isNotEmpty);
-      expect(
-        result.quality.overallScore,
-        qualityAnalyzer.evaluatedScores.reduce(
-          (a, b) => a > b ? a : b,
-        ),
+      expect(qualityAnalyzer.evaluatedScores, hasLength(3));
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(3));
+
+      final highestScore = qualityAnalyzer.evaluatedScores.reduce(
+        (a, b) => a > b ? a : b,
       );
+
+      expect(result.quality.overallScore, highestScore);
+      expect(qualityAnalyzer.evaluatedSchedules.toSet().length, greaterThan(1));
     });
   });
 }
+
 class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
   final List<int> evaluatedScores = [];
+  final List<List<String>> evaluatedSchedules = [];
 
   @override
   ScheduleQualityResult analyze({
@@ -279,11 +229,21 @@ class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
     required DateTime availableStart,
     required DateTime availableEnd,
   }) {
-    final score = scheduledBlocks.isEmpty
+    final taskIds = scheduledBlocks
+        .where((block) => !block.isBreak)
+        .map((block) => block.taskId)
+        .toList();
+
+    evaluatedSchedules.add(taskIds);
+
+    // Score candidates according to their scheduled task order.
+    final score = taskIds.length < 2
         ? 10
-        : scheduledBlocks.first.taskId == 'physics'
-            ? 90
-            : 40;
+        : taskIds.first == 'physics'
+        ? 90
+        : taskIds.first == 'maths'
+        ? 70
+        : 40;
 
     evaluatedScores.add(score);
 
