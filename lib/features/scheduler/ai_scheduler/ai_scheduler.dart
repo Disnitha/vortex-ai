@@ -13,9 +13,11 @@ class AiScheduler {
           task.status == TaskStatus.inProgress;
     }).toList();
 
-    pendingTasks.sort((a, b) {
-      
+    final originalOrder = {
+      for (var i = 0; i < pendingTasks.length; i++) pendingTasks[i].id: i,
+    };
 
+    pendingTasks.sort((a, b) {
       final aScore = _calculateTaskScore(a, now);
       final bScore = _calculateTaskScore(b, now);
 
@@ -27,24 +29,39 @@ class AiScheduler {
 
       // Earlier deadlines come first when scores are equal.
       if (a.deadline != null && b.deadline != null) {
-        return a.deadline!.compareTo(b.deadline!);
+        final deadlineComparison = a.deadline!.compareTo(b.deadline!);
+
+        if (deadlineComparison != 0) {
+          return deadlineComparison;
+        }
+      } else if (a.deadline != null) {
+        return -1;
+      } else if (b.deadline != null) {
+        return 1;
       }
 
-      return b.estimatedMinutes.compareTo(a.estimatedMinutes);
+      final durationComparison = b.estimatedMinutes.compareTo(
+        a.estimatedMinutes,
+      );
+
+      if (durationComparison != 0) {
+        return durationComparison;
+      }
+
+      // Preserve the original order when all other comparisons tie.
+      return originalOrder[a.id]!.compareTo(originalOrder[b.id]!);
     });
 
     return pendingTasks;
   }
 
-  
   int _calculateTaskScore(Task task, DateTime now) {
     var score = _priorityScore(task.priority) * 100;
 
     if (task.deadline != null) {
       final timeUntilDeadline = task.deadline!.difference(now);
 
-      if (timeUntilDeadline.isNegative ||
-          timeUntilDeadline == Duration.zero) {
+      if (timeUntilDeadline.isNegative || timeUntilDeadline == Duration.zero) {
         final overdueDuration = now.difference(task.deadline!);
         final overdueHours = overdueDuration.inHours;
         final overdueBonus = (overdueHours * 10).clamp(0, 600);
@@ -65,7 +82,6 @@ class AiScheduler {
 
     return score;
   }
-
 
   int _priorityScore(TaskPriority priority) {
     switch (priority) {
