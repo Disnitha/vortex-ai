@@ -1,4 +1,3 @@
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/interval_engine.dart';
 import 'package:vortex_ai/models/interval_settings.dart';
@@ -23,16 +22,13 @@ void main() {
         settings: settings,
       );
 
-      expect(
-        intervals.map((interval) => interval.type).toList(),
-        [
-          IntervalType.work,
-          IntervalType.shortBreak,
-          IntervalType.work,
-          IntervalType.shortBreak,
-          IntervalType.work,
-        ],
-      );
+      expect(intervals.map((interval) => interval.type).toList(), [
+        IntervalType.work,
+        IntervalType.shortBreak,
+        IntervalType.work,
+        IntervalType.shortBreak,
+        IntervalType.work,
+      ]);
 
       expect(intervals[0].durationMinutes, 50);
       expect(intervals[1].durationMinutes, 10);
@@ -55,16 +51,13 @@ void main() {
         settings: settings,
       );
 
-      expect(
-        intervals.map((interval) => interval.type).toList(),
-        [
-          IntervalType.work,
-          IntervalType.shortBreak,
-          IntervalType.work,
-          IntervalType.longBreak,
-          IntervalType.work,
-        ],
-      );
+      expect(intervals.map((interval) => interval.type).toList(), [
+        IntervalType.work,
+        IntervalType.shortBreak,
+        IntervalType.work,
+        IntervalType.longBreak,
+        IntervalType.work,
+      ]);
 
       expect(intervals[3].durationMinutes, 20);
     });
@@ -84,16 +77,12 @@ void main() {
       final intervals = engine.generateIntervals(
         startTime: start,
         totalWorkMinutes: 120,
-        settings: const IntervalSettings(
-          breaksEnabled: false,
-        ),
+        settings: const IntervalSettings(breaksEnabled: false),
       );
 
       expect(intervals, hasLength(3));
       expect(
-        intervals.every(
-          (interval) => interval.type == IntervalType.work,
-        ),
+        intervals.every((interval) => interval.type == IntervalType.work),
         isTrue,
       );
 
@@ -121,42 +110,63 @@ void main() {
         () => engine.generateIntervals(
           startTime: start,
           totalWorkMinutes: 60,
-          settings: const IntervalSettings(
-            workDurationMinutes: 0,
-          ),
+          settings: const IntervalSettings(workDurationMinutes: 0),
         ),
         throwsArgumentError,
       );
     });
     test('limits each work session to the configured duration', () {
-  const engine = IntervalEngine();
-  const settings = IntervalSettings(
-    workDurationMinutes: 50,
-  );
+      const engine = IntervalEngine();
+      const settings = IntervalSettings(workDurationMinutes: 50);
 
-  expect(
-    engine.nextWorkSessionMinutes(
-      remainingWorkMinutes: 120,
-      settings: settings,
-    ),
-    50,
-  );
+      expect(
+        engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 120,
+          settings: settings,
+        ),
+        50,
+      );
 
-  expect(
-    engine.nextWorkSessionMinutes(
-      remainingWorkMinutes: 30,
-      settings: settings,
-    ),
-    30,
-  );
+      expect(
+        engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 30,
+          settings: settings,
+        ),
+        30,
+      );
 
-  expect(
-    engine.nextWorkSessionMinutes(
-      remainingWorkMinutes: 0,
-      settings: settings,
-    ),
-    0,
-  );
-});
+      expect(
+        engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 0,
+          settings: settings,
+        ),
+        0,
+      );
+    });
+    test('rejects invalid break settings when calculating a work session', () {
+      expect(
+        () => engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 60,
+          settings: const IntervalSettings(shortBreakMinutes: -1),
+        ),
+        throwsArgumentError,
+      );
+
+      expect(
+        () => engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 60,
+          settings: const IntervalSettings(longBreakMinutes: -1),
+        ),
+        throwsArgumentError,
+      );
+
+      expect(
+        () => engine.nextWorkSessionMinutes(
+          remainingWorkMinutes: 60,
+          settings: const IntervalSettings(sessionsBeforeLongBreak: 0),
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }

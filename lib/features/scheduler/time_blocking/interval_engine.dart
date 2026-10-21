@@ -1,11 +1,6 @@
-
 import '../../../models/interval_settings.dart';
 
-enum IntervalType {
-  work,
-  shortBreak,
-  longBreak,
-}
+enum IntervalType { work, shortBreak, longBreak }
 
 class ScheduledInterval {
   final IntervalType type;
@@ -18,14 +13,21 @@ class ScheduledInterval {
     required this.endTime,
   });
 
-  int get durationMinutes =>
-      endTime.difference(startTime).inMinutes;
+  int get durationMinutes => endTime.difference(startTime).inMinutes;
 }
 
 class IntervalEngine {
+  void _validateSettings(IntervalSettings settings) {
+    if (settings.workDurationMinutes <= 0 ||
+        settings.shortBreakMinutes < 0 ||
+        settings.longBreakMinutes < 0 ||
+        settings.sessionsBeforeLongBreak <= 0) {
+      throw ArgumentError('Interval settings are invalid.');
+    }
+  }
+
   const IntervalEngine();
 
-  
   int nextWorkSessionMinutes({
     required int remainingWorkMinutes,
     required IntervalSettings settings,
@@ -34,11 +36,7 @@ class IntervalEngine {
       return 0;
     }
 
-    if (settings.workDurationMinutes <= 0) {
-      throw ArgumentError(
-        'Work duration must be greater than zero.',
-      );
-    }
+    _validateSettings(settings);
 
     return remainingWorkMinutes < settings.workDurationMinutes
         ? remainingWorkMinutes
@@ -54,12 +52,7 @@ class IntervalEngine {
       return const [];
     }
 
-    if (settings.workDurationMinutes <= 0 ||
-        settings.shortBreakMinutes < 0 ||
-        settings.longBreakMinutes < 0 ||
-        settings.sessionsBeforeLongBreak <= 0) {
-      throw ArgumentError('Interval settings are invalid.');
-    }
+    _validateSettings(settings);
 
     final intervals = <ScheduledInterval>[];
     var currentTime = startTime;
@@ -67,14 +60,11 @@ class IntervalEngine {
     var completedSessions = 0;
 
     while (remainingWorkMinutes > 0) {
-      final sessionMinutes = remainingWorkMinutes <
-              settings.workDurationMinutes
+      final sessionMinutes = remainingWorkMinutes < settings.workDurationMinutes
           ? remainingWorkMinutes
           : settings.workDurationMinutes;
 
-      final workEnd = currentTime.add(
-        Duration(minutes: sessionMinutes),
-      );
+      final workEnd = currentTime.add(Duration(minutes: sessionMinutes));
 
       intervals.add(
         ScheduledInterval(
@@ -104,15 +94,11 @@ class IntervalEngine {
         continue;
       }
 
-      final breakEnd = currentTime.add(
-        Duration(minutes: breakMinutes),
-      );
+      final breakEnd = currentTime.add(Duration(minutes: breakMinutes));
 
       intervals.add(
         ScheduledInterval(
-          type: isLongBreak
-              ? IntervalType.longBreak
-              : IntervalType.shortBreak,
+          type: isLongBreak ? IntervalType.longBreak : IntervalType.shortBreak,
           startTime: currentTime,
           endTime: breakEnd,
         ),
