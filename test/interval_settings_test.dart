@@ -1,4 +1,3 @@
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/models/interval_settings.dart';
 
@@ -38,9 +37,7 @@ void main() {
         breaksEnabled: false,
       );
 
-      final restored = IntervalSettings.fromMap(
-        settings.toMap(),
-      );
+      final restored = IntervalSettings.fromMap(settings.toMap());
 
       expect(restored.workDurationMinutes, 45);
       expect(restored.shortBreakMinutes, 5);
@@ -57,6 +54,22 @@ void main() {
       expect(settings.longBreakMinutes, 30);
       expect(settings.sessionsBeforeLongBreak, 3);
       expect(settings.breaksEnabled, isTrue);
+    });
+
+    test('uses defaults for invalid values while preserving valid values', () {
+      final settings = IntervalSettings.fromMap({
+        'workDurationMinutes': 0,
+        'shortBreakMinutes': -5,
+        'longBreakMinutes': 15,
+        'sessionsBeforeLongBreak': 0,
+        'breaksEnabled': false,
+      });
+
+      expect(settings.workDurationMinutes, 50);
+      expect(settings.shortBreakMinutes, 10);
+      expect(settings.longBreakMinutes, 15);
+      expect(settings.sessionsBeforeLongBreak, 3);
+      expect(settings.breaksEnabled, isFalse);
     });
   });
 }

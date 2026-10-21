@@ -1,4 +1,3 @@
-
 class IntervalSettings {
   final int workDurationMinutes;
   final int shortBreakMinutes;
@@ -22,12 +21,9 @@ class IntervalSettings {
     bool? breaksEnabled,
   }) {
     return IntervalSettings(
-      workDurationMinutes:
-          workDurationMinutes ?? this.workDurationMinutes,
-      shortBreakMinutes:
-          shortBreakMinutes ?? this.shortBreakMinutes,
-      longBreakMinutes:
-          longBreakMinutes ?? this.longBreakMinutes,
+      workDurationMinutes: workDurationMinutes ?? this.workDurationMinutes,
+      shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
+      longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
       sessionsBeforeLongBreak:
           sessionsBeforeLongBreak ?? this.sessionsBeforeLongBreak,
       breaksEnabled: breaksEnabled ?? this.breaksEnabled,
@@ -45,15 +41,20 @@ class IntervalSettings {
   }
 
   factory IntervalSettings.fromMap(Map<dynamic, dynamic> map) {
+    final workDuration = (map['workDurationMinutes'] as num?)?.toInt();
+    final shortBreak = (map['shortBreakMinutes'] as num?)?.toInt();
+    final longBreak = (map['longBreakMinutes'] as num?)?.toInt();
+    final sessions = (map['sessionsBeforeLongBreak'] as num?)?.toInt();
+
     return IntervalSettings(
-      workDurationMinutes:
-          (map['workDurationMinutes'] as num?)?.toInt() ?? 50,
-      shortBreakMinutes:
-          (map['shortBreakMinutes'] as num?)?.toInt() ?? 10,
-      longBreakMinutes:
-          (map['longBreakMinutes'] as num?)?.toInt() ?? 30,
-      sessionsBeforeLongBreak:
-          (map['sessionsBeforeLongBreak'] as num?)?.toInt() ?? 3,
+      workDurationMinutes: workDuration != null && workDuration > 0
+          ? workDuration
+          : 50,
+      shortBreakMinutes: shortBreak != null && shortBreak >= 0
+          ? shortBreak
+          : 10,
+      longBreakMinutes: longBreak != null && longBreak >= 0 ? longBreak : 30,
+      sessionsBeforeLongBreak: sessions != null && sessions > 0 ? sessions : 3,
       breaksEnabled: map['breaksEnabled'] as bool? ?? true,
     );
   }
