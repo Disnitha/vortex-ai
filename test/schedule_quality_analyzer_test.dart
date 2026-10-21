@@ -118,7 +118,39 @@ void main() {
 
       expect(result.taskCoverage, lessThan(100));
     });
+    
+    test('does not double-count overlapping blocks for task coverage', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 120,
+        createdAt: DateTime(2026, 10, 5),
+      );
 
+      final blocks = [
+        TimeBlock(
+          id: 'block_1',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 0),
+          endTime: DateTime(2026, 10, 5, 11, 0),
+        ),
+        TimeBlock(
+          id: 'block_2',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 10, 30),
+          endTime: DateTime(2026, 10, 5, 11, 30),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 14, 0),
+      );
+
+      expect(result.taskCoverage, 75);
+    });
 
     test('detects a task scheduled beyond its deadline', () {
       final tasks = [

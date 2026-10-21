@@ -86,17 +86,30 @@ class ScheduleQualityAnalyzer {
         continue;
       }
 
-      final taskBlocks = scheduledBlocks.where(
-        (block) =>
-            block.taskId == task.id &&
-            !block.isBreak &&
-            block.duration.inMinutes > 0,
-      );
+      
+      final taskBlocks = scheduledBlocks
+          .where(
+            (block) =>
+                block.taskId == task.id &&
+                !block.isBreak &&
+                block.duration.inMinutes > 0,
+          )
+          .toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
-      final scheduledMinutes = taskBlocks.fold<int>(
-        0,
-        (total, block) => total + block.duration.inMinutes,
-      );
+      var scheduledMinutes = 0;
+      DateTime? occupiedEnd;
+
+      for (final block in taskBlocks) {
+        if (occupiedEnd == null || block.startTime.isAfter(occupiedEnd)) {
+          scheduledMinutes += block.duration.inMinutes;
+          occupiedEnd = block.endTime;
+        } else if (block.endTime.isAfter(occupiedEnd)) {
+          scheduledMinutes +=
+              block.endTime.difference(occupiedEnd).inMinutes;
+          occupiedEnd = block.endTime;
+        }
+      }
 
       final taskCoverage =
           (scheduledMinutes / estimatedMinutes * 100).clamp(0, 100);
