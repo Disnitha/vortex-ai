@@ -21,8 +21,44 @@ class LocalCommandEngine {
           'Try asking me to show your pending tasks or create a new task.';
     }
 
+    if (_asksForCompletedTasks(normalized)) {
+      return _listCompletedTasks();
+    }
+
     if (_asksForPendingTasks(normalized)) {
       return _listPendingTasks();
+    }
+
+    final startMatch = RegExp(
+      r'^(?:please\s+)?(?:start|begin)\s+(.+?)[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (startMatch != null) {
+      return _startTask(startMatch.group(1)!.trim());
+    }
+
+    final reopenMatch = RegExp(
+      r'^(?:please\s+)?(?:reopen|re-open)\s+(.+?)[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (reopenMatch != null) {
+      return _reopenTask(reopenMatch.group(1)!.trim());
+    }
+
+    final statusMatch =
+        RegExp(
+          r"^(?:(?:what is|what's)\s+the\s+status\s+of|status\s+of)\s+(.+?)[?.!]*$",
+          caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r'^(?:is)\s+(.+?)\s+(?:completed|done|finished|pending|in progress|missed)[?.!]*$',
+          caseSensitive: false,
+        ).firstMatch(text);
+
+    if (statusMatch != null) {
+      return _getTaskStatus(statusMatch.group(1)!.trim());
     }
 
     final createMatch = RegExp(
@@ -177,6 +213,101 @@ class LocalCommandEngine {
 
     // Avoid updating the wrong task when multiple titles match.
     return matches.length == 1 ? matches.first : null;
+  }
+
+  bool _asksForCompletedTasks(String text) {
+    return text.contains('completed tasks') ||
+        text.contains('finished tasks') ||
+        text.contains('done tasks') ||
+        text.contains('show completed') ||
+        text.contains('list completed');
+  }
+
+  String _listCompletedTasks() {
+    final tasks =
+        _taskRepository.tasks
+            .where((task) => task.status == TaskStatus.completed)
+            .toList()
+          ..sort(_compareTasks);
+
+    if (tasks.isEmpty) {
+      return 'You have no completed tasks yet.';
+    }
+
+    return 'Here are your completed tasks:\n\n${tasks.map((task) => '• ${task.title}').join('\n')}';
+  }
+
+  Task? _findTask(String title) {
+    final query = title.trim().toLowerCase();
+
+    if (query.isEmpty) return null;
+
+    final tasks = _taskRepository.tasks;
+
+    final exactMatches = tasks.where(
+      (task) => task.title.toLowerCase() == query,
+    );
+
+    if (exactMatches.length == 1) return exactMatches.first;
+    if (exactMatches.length > 1) return null;
+
+    return _findPartialMatch(tasks, query);
+  }
+
+  String _getTaskStatus(String title) {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    final status = switch (task.status) {
+      TaskStatus.pending => 'pending',
+      TaskStatus.inProgress => 'in progress',
+      TaskStatus.completed => 'completed',
+      TaskStatus.missed => 'missed',
+    };
+
+    return '"${task.title}" is currently $status.';
+  }
+
+  Future<String> _startTask(String title) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    if (task.status == TaskStatus.completed) {
+      return '"${task.title}" is already completed. Reopen it first if needed.';
+    }
+
+    if (task.status == TaskStatus.inProgress) {
+      return '"${task.title}" is already in progress.';
+    }
+
+    await _taskRepository.startTask(task.id);
+
+    return 'Started "${task.title}". Good luck!';
+  }
+
+  Future<String> _reopenTask(String title) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    if (task.status == TaskStatus.pending) {
+      return '"${task.title}" is already pending.';
+    }
+
+    await _taskRepository.reopenTask(task.id);
+
+    return '"${task.title}" has been reopened and is now pending.';
   }
 
   String _recommendNextTask() {

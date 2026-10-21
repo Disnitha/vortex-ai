@@ -91,5 +91,94 @@ void main() {
       expect(reply, contains('could not find a task'));
       expect(repository.tasks.single.status, TaskStatus.pending);
     });
+
+    test('lists completed tasks', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-completed-1',
+          title: 'Finish Maths Paper',
+          status: TaskStatus.completed,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Show completed tasks');
+
+      expect(reply, contains('Finish Maths Paper'));
+    });
+
+    test('reports a task status', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-status-1',
+          title: 'Study Physics',
+          status: TaskStatus.inProgress,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'What is the status of Study Physics?',
+      );
+
+      expect(reply, contains('Study Physics'));
+      expect(reply, contains('in progress'));
+    });
+
+    test('starts a pending task', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-start-1',
+          title: 'Study Chemistry',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Start Study Chemistry');
+
+      expect(reply, contains('Started'));
+      expect(repository.tasks.single.status, TaskStatus.inProgress);
+    });
+
+    test('reopens a completed task', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-reopen-1',
+          title: 'Finish Assignment',
+          status: TaskStatus.completed,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Reopen Finish Assignment');
+
+      expect(reply, contains('reopened'));
+      expect(repository.tasks.single.status, TaskStatus.pending);
+    });
+
+    test('does not start a task when the title is ambiguous', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-ambiguous-1',
+          title: 'Study Physics',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'test-ambiguous-2',
+          title: 'Study Chemistry',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Start Study');
+
+      expect(reply, contains('could not identify one matching task'));
+      expect(
+        repository.tasks.every((task) => task.status == TaskStatus.pending),
+        isTrue,
+      );
+    });
   });
 }
