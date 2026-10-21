@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../calendar/calendar_screen.dart';
 import '../home/home_screen.dart';
 import '../tasks/tasks_screen.dart';
+import '../ai_assistant/ai_assistant_screen.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -19,19 +19,13 @@ class _MainNavigationState extends State<MainNavigation> {
     HomeScreen(),
     TasksScreen(),
     CalendarScreen(),
-    _PlaceholderScreen(
-      title: 'AI Assistant',
-      icon: Icons.auto_awesome_rounded,
-    ),
+    AiAssistantScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: _screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
@@ -61,46 +55,6 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'AI',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  final IconData icon;
-
-  const _PlaceholderScreen({
-    required this.title,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 56,
-              color: AppColors.primary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Coming soon',
-            ),
-          ],
-        ),
       ),
     );
   }
