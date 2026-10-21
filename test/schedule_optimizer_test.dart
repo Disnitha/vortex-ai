@@ -111,6 +111,7 @@ void main() {
 
       expect(result.blocks, isEmpty);
     });
+
     test('includes protected blocks in schedule quality scoring', () {
       final optimizer = ScheduleOptimizer();
 
@@ -141,7 +142,29 @@ void main() {
       expect(result.protectedBlocks, contains(protectedBlock));
       expect(result.allBlocks, contains(protectedBlock));
       expect(result.quality.timeUtilization, 75);
+
+      // The generated task must not overlap the protected event.
+      for (final block in result.blocks) {
+        expect(
+          block.startTime.isBefore(protectedBlock.endTime) &&
+              block.endTime.isAfter(protectedBlock.startTime),
+          isFalse,
+          reason: 'Generated blocks must not overlap protected blocks.',
+        );
+      }
+
+      // The 60-minute Physics task should fit after the protected event.
+      final physicsBlocks = result.blocks
+          .where((block) => block.taskId == task.id)
+          .toList();
+
+      expect(physicsBlocks, isNotEmpty);
+
+      for (final block in physicsBlocks) {
+        expect(block.startTime.isBefore(protectedBlock.endTime), isFalse);
+      }
     });
+
     test('schedules feasible tasks when another task misses its deadline', () {
       final optimizer = ScheduleOptimizer();
 
