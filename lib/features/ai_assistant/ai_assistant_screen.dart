@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'natural_language/local_command_engine.dart';
 
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key});
@@ -12,6 +13,7 @@ class AiAssistantScreen extends StatefulWidget {
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
+  final _commandEngine = LocalCommandEngine();
 
   final List<_ChatMessage> _messages = [
     const _ChatMessage(
@@ -27,38 +29,29 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     super.dispose();
   }
 
-  String _demoReply(String input) {
-    final text = input.toLowerCase();
-
-    if (text.contains('hello') || text.contains('hi') || text.contains('hey')) {
-      return "Hey there! Ready to make today productive? Ask me about planning or organizing your tasks.";
-    }
-
-    if (text.contains('task') ||
-        text.contains('todo') ||
-        text.contains('organize')) {
-      return "Let's get organized! Start by reviewing your pending tasks and choosing the most important one. Managing your actual tasks will be available after AI integration.";
-    }
-
-    if (text.contains('plan') ||
-        text.contains('schedule') ||
-        text.contains('today')) {
-      return "Let's plan your day! Identify your most important task, check its deadline, and choose a realistic time block. Real schedule integration is coming next.";
-    }
-
-    return "I'm currently running in demo mode. Once a real AI service is connected, I'll be able to understand your requests and help manage your Vortex tasks and schedule.";
-  }
-
-  void _sendMessage([String? suggestion]) {
+  Future<void> _sendMessage([String? suggestion]) async {
     final text = (suggestion ?? _controller.text).trim();
     if (text.isEmpty) return;
 
     setState(() {
       _messages.add(_ChatMessage(text: text, isUser: true));
-      _messages.add(_ChatMessage(text: _demoReply(text), isUser: false));
       _controller.clear();
     });
 
+    _scrollToBottom();
+
+    final reply = await _commandEngine.respondTo(text);
+
+    if (!mounted) return;
+
+    setState(() {
+      _messages.add(_ChatMessage(text: reply, isUser: false));
+    });
+
+    _scrollToBottom();
+  }
+
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -120,7 +113,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       border: Border.all(color: AppColors.darkBorder),
                     ),
                     child: const Text(
-                      'DEMO MODE',
+                      'LOCAL MODE',
                       style: TextStyle(
                         color: AppColors.cyan,
                         fontSize: 11,

@@ -14,24 +14,28 @@ void main() {
 
       expect(find.text('Vortex AI'), findsOneWidget);
       expect(find.textContaining("I'm Vortex AI"), findsOneWidget);
-      expect(find.text('DEMO MODE'), findsOneWidget);
+      expect(find.text('LOCAL MODE'), findsOneWidget);
       expect(find.text('Help me plan my day'), findsOneWidget);
       expect(find.text('Help me organize my tasks'), findsOneWidget);
     });
 
-    testWidgets('sends a message and displays a demo reply', (tester) async {
+    testWidgets('sends a greeting and displays a local reply', (tester) async {
       await tester.pumpWidget(createScreen());
 
       await tester.enterText(
         find.byKey(const Key('assistant_message_input')),
-        'Help me plan my day',
+        'Hello',
       );
       await tester.tap(find.byKey(const Key('assistant_send_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Help me plan my day'), findsOneWidget);
-      expect(find.textContaining("Let's plan your day!"), findsOneWidget);
+      expect(find.text('Hello'), findsOneWidget);
+      expect(
+        find.textContaining('Ready to make today productive?'),
+        findsNothing,
+      );
+      expect(find.textContaining('I am Vortex AI.'), findsOneWidget);
     });
 
     testWidgets('does not send an empty message', (tester) async {
@@ -41,10 +45,12 @@ void main() {
       await tester.pump();
 
       expect(find.textContaining("I'm Vortex AI"), findsOneWidget);
-      expect(find.textContaining("I'm currently running"), findsNothing);
+      expect(find.textContaining('I am using Vortex AI'), findsNothing);
     });
 
-    testWidgets('suggestion tile sends its prompt', (tester) async {
+    testWidgets('organize suggestion requests outstanding tasks', (
+      tester,
+    ) async {
       await tester.pumpWidget(createScreen());
 
       await tester.tap(find.text('Help me organize my tasks'));
@@ -52,7 +58,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Help me organize my tasks'), findsOneWidget);
-      expect(find.textContaining("Let's get organized!"), findsOneWidget);
+      expect(
+        find.textContaining('outstanding tasks').evaluate().isNotEmpty ||
+            find.textContaining('no pending tasks').evaluate().isNotEmpty,
+        isTrue,
+      );
     });
   });
 }
