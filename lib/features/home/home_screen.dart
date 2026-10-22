@@ -8,6 +8,7 @@ import '../../models/task.dart';
 import '../tasks/create_task_screen.dart';
 import '../tasks/task_details_screen.dart';
 import '../settings/interval_settings_screen.dart';
+import '../scheduler/ai_scheduler/ai_scheduler.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,9 +17,10 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with WidgetsBindingObserver {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final TaskRepository _repository = TaskRepository.instance;
+
+  final AiScheduler _aiScheduler = const AiScheduler();
 
   List<Task> get _tasks => _repository.tasks;
 
@@ -63,14 +65,23 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  Task? get _recommendedTask {
+    final prioritizedTasks = _aiScheduler.prioritizeTasks(_tasks);
+
+    for (final task in prioritizedTasks) {
+      if (task.status == TaskStatus.pending) {
+        return task;
+      }
+    }
+
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Vortex AI',
-          style: AppTextStyles.title,
-        ),
+        title: const Text('Vortex AI', style: AppTextStyles.title),
         actions: [
           IconButton(
             onPressed: () {
@@ -92,10 +103,7 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _getGreeting(),
-                style: AppTextStyles.headline,
-              ),
+              Text(_getGreeting(), style: AppTextStyles.headline),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -112,14 +120,11 @@ class _HomeScreenState extends State<HomeScreen>
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [
-                      AppColors.primaryDark,
-                      AppColors.primary,
-                    ],
+                    colors: [AppColors.primaryDark, AppColors.primary],
                   ),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
@@ -137,13 +142,23 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     ),
                     SizedBox(height: 6),
-                    Text(
-                      'Focus on your most important task next.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final task = _recommendedTask;
+
+                        return Text(
+                          task == null
+                              ? 'You’re all caught up! Add a task when you’re ready.'
+                              : 'Next: ${task.title}\n'
+                                    '${task.priority.name.toUpperCase()} priority · '
+                                    '${task.estimatedMinutes} minutes',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -151,10 +166,7 @@ class _HomeScreenState extends State<HomeScreen>
 
               const SizedBox(height: AppSpacing.xxl),
 
-              const Text(
-                "Today's Tasks",
-                style: AppTextStyles.title,
-              ),
+              const Text("Today's Tasks", style: AppTextStyles.title),
 
               const SizedBox(height: AppSpacing.md),
 
@@ -187,9 +199,7 @@ class _HomeScreenState extends State<HomeScreen>
               else
                 ..._tasks.map(
                   (task) => Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: AppSpacing.sm,
-                    ),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                     child: _TaskItem(
                       task: task,
                       icon: _categoryIcon(task.category),
@@ -225,10 +235,7 @@ class _TaskItem extends StatelessWidget {
   final Task task;
   final IconData icon;
 
-  const _TaskItem({
-    required this.task,
-    required this.icon,
-  });
+  const _TaskItem({required this.task, required this.icon});
 
   String _priorityLabel(TaskPriority priority) {
     switch (priority) {
@@ -285,11 +292,7 @@ class _TaskItem extends StatelessWidget {
   void _openTaskDetails(BuildContext context) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => TaskDetailsScreen(
-          task: task,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => TaskDetailsScreen(task: task)),
     );
   }
 
@@ -341,11 +344,7 @@ class _TaskItem extends StatelessWidget {
   Future<void> _editTask(BuildContext context) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => CreateTaskScreen(
-          task: task,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => CreateTaskScreen(task: task)),
     );
   }
 
@@ -355,9 +354,7 @@ class _TaskItem extends StatelessWidget {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Delete Task?'),
-          content: Text(
-            'Are you sure you want to delete "${task.title}"?',
-          ),
+          content: Text('Are you sure you want to delete "${task.title}"?'),
           actions: [
             TextButton(
               onPressed: () {
@@ -384,13 +381,8 @@ class _TaskItem extends StatelessWidget {
 
     if (!context.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Task "${task.title}" deleted.',
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Task "${task.title}" deleted.')));
   }
 
   @override
@@ -416,10 +408,7 @@ class _TaskItem extends StatelessWidget {
                       color: AppColors.primary.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(
-                      icon,
-                      color: AppColors.primaryLight,
-                    ),
+                    child: Icon(icon, color: AppColors.primaryLight),
                   ),
 
                   const SizedBox(width: AppSpacing.md),
@@ -441,9 +430,7 @@ class _TaskItem extends StatelessWidget {
 
                         Text(
                           '${task.category} • ${task.estimatedMinutes} min',
-                          style: AppTextStyles.body.copyWith(
-                            fontSize: 13,
-                          ),
+                          style: AppTextStyles.body.copyWith(fontSize: 13),
                         ),
 
                         const SizedBox(height: 6),
@@ -460,10 +447,7 @@ class _TaskItem extends StatelessWidget {
                     ),
                   ),
 
-                  Icon(
-                    _statusIcon(task.status),
-                    color: statusColor,
-                  ),
+                  Icon(_statusIcon(task.status), color: statusColor),
                 ],
               ),
 
@@ -506,19 +490,14 @@ class _TaskItem extends StatelessWidget {
                   IconButton(
                     onPressed: () => _editTask(context),
                     tooltip: 'Edit task',
-                    icon: const Icon(
-                      Icons.edit_rounded,
-                    ),
+                    icon: const Icon(Icons.edit_rounded),
                   ),
 
                   const SizedBox(width: AppSpacing.sm),
 
                   FilledButton.icon(
                     onPressed: () => _handleStatusAction(context),
-                    icon: Icon(
-                      _actionIcon(),
-                      size: 18,
-                    ),
+                    icon: Icon(_actionIcon(), size: 18),
                     label: Text(_actionLabel()),
                   ),
                 ],
