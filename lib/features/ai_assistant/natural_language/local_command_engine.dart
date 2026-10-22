@@ -25,6 +25,10 @@ class LocalCommandEngine {
       return _listCompletedTasks();
     }
 
+    if (_asksWhatToDoNext(normalized)) {
+      return _recommendNextTask();
+    }
+
     if (_asksForPendingTasks(normalized)) {
       return _listPendingTasks();
     }
@@ -144,10 +148,6 @@ class LocalCommandEngine {
       final minutes = unit.startsWith('h') ? value * 60 : value;
 
       return _changeTaskDuration(durationMatch.group(1)!.trim(), minutes);
-    }
-
-    if (_asksWhatToDoNext(normalized)) {
-      return _recommendNextTask();
     }
 
     if (normalized == 'help' ||
