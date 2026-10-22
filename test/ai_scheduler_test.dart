@@ -422,5 +422,47 @@ void main() {
 
       expect(result.map((task) => task.id).toList(), ['first', 'second']);
     });
+
+    test('returns the same order across repeated calls', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final tasks = [
+        Task(
+          id: 'first',
+          title: 'First task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 60,
+          createdAt: now,
+        ),
+        Task(
+          id: 'urgent',
+          title: 'Urgent task',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 30,
+          createdAt: now,
+        ),
+        Task(
+          id: 'last',
+          title: 'Last task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 60,
+          createdAt: now,
+        ),
+      ];
+
+      final firstResult = fixedScheduler
+          .prioritizeTasks(tasks)
+          .map((task) => task.id)
+          .toList();
+
+      final secondResult = fixedScheduler
+          .prioritizeTasks(tasks)
+          .map((task) => task.id)
+          .toList();
+
+      expect(secondResult, firstResult);
+      expect(firstResult, ['urgent', 'first', 'last']);
+    });
   });
 }
