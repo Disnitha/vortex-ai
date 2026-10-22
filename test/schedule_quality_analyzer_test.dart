@@ -118,7 +118,7 @@ void main() {
 
       expect(result.taskCoverage, lessThan(100));
     });
-    
+
     test('does not double-count overlapping blocks for task coverage', () {
       final task = Task(
         id: 'physics',
@@ -287,7 +287,7 @@ void main() {
       expect(result.taskCoverage, 0);
       expect(result.overallScore, lessThan(100));
     });
-    
+
     test('checks the final work block when a task is split', () {
       final task = Task(
         id: 'physics',
@@ -353,7 +353,7 @@ void main() {
       );
 
       expect(result.timeUtilization, 50);
-    }) ;
+    });
     test('does not double-count overlapping blocks in time utilization', () {
       final task = Task(
         id: 'physics',
@@ -385,6 +385,33 @@ void main() {
       );
 
       expect(result.timeUtilization, 75);
+    });
+
+    test('limits time utilization to the available window', () {
+      final task = Task(
+        id: 'physics',
+        title: 'Physics',
+        estimatedMinutes: 120,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'physics_work',
+          taskId: 'physics',
+          startTime: DateTime(2026, 10, 5, 11, 0),
+          endTime: DateTime(2026, 10, 5, 13, 0),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [task],
+        scheduledBlocks: blocks,
+        availableStart: DateTime(2026, 10, 5, 10, 0),
+        availableEnd: DateTime(2026, 10, 5, 12, 0),
+      );
+
+      expect(result.timeUtilization, 50);
     });
   });
 }

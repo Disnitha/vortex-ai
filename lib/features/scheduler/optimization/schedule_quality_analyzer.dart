@@ -26,24 +26,13 @@ class ScheduleQualityAnalyzer {
     required DateTime availableStart,
     required DateTime availableEnd,
   }) {
-    final taskCoverage = _calculateTaskCoverage(
-      tasks,
-      scheduledBlocks,
-    );
+    final taskCoverage = _calculateTaskCoverage(tasks, scheduledBlocks);
 
-    final deadlineSafety = _calculateDeadlineSafety(
-      tasks,
-      scheduledBlocks,
-    );
+    final deadlineSafety = _calculateDeadlineSafety(tasks, scheduledBlocks);
 
-    final conflictScore = _calculateConflictScore(
-      scheduledBlocks,
-    );
+    final conflictScore = _calculateConflictScore(scheduledBlocks);
 
-    final workloadBalance = _calculateWorkloadBalance(
-      scheduledBlocks,
-      tasks,
-    );
+    final workloadBalance = _calculateWorkloadBalance(scheduledBlocks, tasks);
 
     final timeUtilization = _calculateTimeUtilization(
       scheduledBlocks,
@@ -68,6 +57,7 @@ class ScheduleQualityAnalyzer {
       overallScore: overallScore,
     );
   }
+
   int _calculateTaskCoverage(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
@@ -86,16 +76,16 @@ class ScheduleQualityAnalyzer {
         continue;
       }
 
-      
-      final taskBlocks = scheduledBlocks
-          .where(
-            (block) =>
-                block.taskId == task.id &&
-                !block.isBreak &&
-                block.duration.inMinutes > 0,
-          )
-          .toList()
-        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      final taskBlocks =
+          scheduledBlocks
+              .where(
+                (block) =>
+                    block.taskId == task.id &&
+                    !block.isBreak &&
+                    block.duration.inMinutes > 0,
+              )
+              .toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
       var scheduledMinutes = 0;
       DateTime? occupiedEnd;
@@ -105,27 +95,29 @@ class ScheduleQualityAnalyzer {
           scheduledMinutes += block.duration.inMinutes;
           occupiedEnd = block.endTime;
         } else if (block.endTime.isAfter(occupiedEnd)) {
-          scheduledMinutes +=
-              block.endTime.difference(occupiedEnd).inMinutes;
+          scheduledMinutes += block.endTime.difference(occupiedEnd).inMinutes;
           occupiedEnd = block.endTime;
         }
       }
 
-      final taskCoverage =
-          (scheduledMinutes / estimatedMinutes * 100).clamp(0, 100);
+      final taskCoverage = (scheduledMinutes / estimatedMinutes * 100).clamp(
+        0,
+        100,
+      );
 
       totalCoverage += taskCoverage;
     }
 
     return (totalCoverage / tasks.length).round().clamp(0, 100);
   }
+
   int _calculateDeadlineSafety(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
   ) {
-    final tasksWithDeadlines = tasks.where(
-      (task) => task.deadline != null,
-    ).toList();
+    final tasksWithDeadlines = tasks
+        .where((task) => task.deadline != null)
+        .toList();
 
     if (tasksWithDeadlines.isEmpty) {
       return 100;
@@ -135,19 +127,14 @@ class ScheduleQualityAnalyzer {
 
     for (final task in tasksWithDeadlines) {
       final taskBlocks = scheduledBlocks
-          .where(
-            (block) =>
-                block.taskId == task.id && !block.isBreak,
-          )
+          .where((block) => block.taskId == task.id && !block.isBreak)
           .toList();
 
       if (taskBlocks.isEmpty) {
         continue;
       }
 
-      taskBlocks.sort(
-        (a, b) => a.endTime.compareTo(b.endTime),
-      );
+      taskBlocks.sort((a, b) => a.endTime.compareTo(b.endTime));
 
       final finalBlock = taskBlocks.last;
 
@@ -156,14 +143,13 @@ class ScheduleQualityAnalyzer {
       }
     }
 
-    return ((safeTasks / tasksWithDeadlines.length) * 100)
-        .round()
-        .clamp(0, 100);
+    return ((safeTasks / tasksWithDeadlines.length) * 100).round().clamp(
+      0,
+      100,
+    );
   }
 
-  int _calculateConflictScore(
-    List<TimeBlock> scheduledBlocks,
-  ) {
+  int _calculateConflictScore(List<TimeBlock> scheduledBlocks) {
     if (scheduledBlocks.length < 2) {
       return 100;
     }
@@ -195,14 +181,11 @@ class ScheduleQualityAnalyzer {
       return 100;
     }
 
-    final taskById = {
-      for (final task in tasks) task.id: task,
-    };
+    final taskById = {for (final task in tasks) task.id: task};
 
-    final sortedBlocks = scheduledBlocks
-      .where((block) => !block.isBreak)
-      .toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final sortedBlocks =
+        scheduledBlocks.where((block) => !block.isBreak).toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
     var longTaskSequences = 0;
 
@@ -234,45 +217,63 @@ class ScheduleQualityAnalyzer {
     DateTime availableStart,
     DateTime availableEnd,
   ) {
-    final availableMinutes =
-        availableEnd.difference(availableStart).inMinutes;
+    final availableMinutes = availableEnd.difference(availableStart).inMinutes;
 
     if (availableMinutes <= 0) {
       return 0;
     }
 
-    final workBlocks = scheduledBlocks
-        .where((block) => !block.isBreak)
-        .where((block) => block.duration.inMinutes > 0)
-        .toList()
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final clippedBlocks = <(DateTime, DateTime)>[];
 
-    if (workBlocks.isEmpty) {
+    for (final block in scheduledBlocks) {
+      if (block.isBreak || block.duration.inMinutes <= 0) {
+        continue;
+      }
+
+      final clippedStart = block.startTime.isAfter(availableStart)
+          ? block.startTime
+          : availableStart;
+
+      final clippedEnd = block.endTime.isBefore(availableEnd)
+          ? block.endTime
+          : availableEnd;
+
+      if (clippedStart.isBefore(clippedEnd)) {
+        clippedBlocks.add((clippedStart, clippedEnd));
+      }
+    }
+
+    if (clippedBlocks.isEmpty) {
       return 0;
     }
 
-    var occupiedStart = workBlocks.first.startTime;
-    var occupiedEnd = workBlocks.first.endTime;
+    clippedBlocks.sort((a, b) => a.$1.compareTo(b.$1));
+
+    var occupiedStart = clippedBlocks.first.$1;
+    var occupiedEnd = clippedBlocks.first.$2;
     var scheduledMinutes = 0;
 
-    for (final block in workBlocks.skip(1)) {
-      if (!block.startTime.isAfter(occupiedEnd)) {
-        if (block.endTime.isAfter(occupiedEnd)) {
-          occupiedEnd = block.endTime;
+    for (final block in clippedBlocks.skip(1)) {
+      final blockStart = block.$1;
+      final blockEnd = block.$2;
+
+      if (!blockStart.isAfter(occupiedEnd)) {
+        if (blockEnd.isAfter(occupiedEnd)) {
+          occupiedEnd = blockEnd;
         }
       } else {
         scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
-        occupiedStart = block.startTime;
-        occupiedEnd = block.endTime;
+
+        occupiedStart = blockStart;
+        occupiedEnd = blockEnd;
       }
     }
 
     scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
 
-    return ((scheduledMinutes / availableMinutes) * 100)
-        .round()
-        .clamp(0, 100);
+    return ((scheduledMinutes / availableMinutes) * 100).round().clamp(0, 100);
   }
+
   int _calculateOverallScore({
     required int taskCoverage,
     required int deadlineSafety,
