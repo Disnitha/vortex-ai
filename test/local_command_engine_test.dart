@@ -241,5 +241,208 @@ void main() {
         expect(reply, isNot(contains('Here are your outstanding tasks')));
       },
     );
+
+    test('renames a task and preserves its other details', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-rename-1',
+          title: 'Study Physics',
+          priority: TaskPriority.high,
+          estimatedMinutes: 45,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Rename Study Physics to Revise Mechanics',
+      );
+
+      final task = repository.tasks.single;
+
+      expect(reply, contains('Renamed'));
+      expect(task.title, 'Revise Mechanics');
+      expect(task.priority, TaskPriority.high);
+      expect(task.estimatedMinutes, 45);
+    });
+
+    test('changes a task priority', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-priority-1',
+          title: 'Study Physics',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Study Physics to urgent priority',
+      );
+
+      expect(reply, contains('urgent priority'));
+      expect(repository.tasks.single.priority, TaskPriority.urgent);
+    });
+
+    test('does not rename a task when its title is ambiguous', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-rename-ambiguous-1',
+          title: 'Study Physics Advanced',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'test-rename-ambiguous-2',
+          title: 'Study Physics Theory',
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Rename Study Physics to Revise Mechanics',
+      );
+
+      expect(reply, contains('identify one matching task'));
+      expect(
+        repository.tasks.every((task) => task.title != 'Revise Mechanics'),
+        isTrue,
+      );
+    });
+
+    test('sets a task deadline to tomorrow', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-tomorrow',
+          title: 'Study Physics',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Study Physics deadline to tomorrow',
+      );
+
+      final deadline = repository.tasks.single.deadline!;
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+
+      expect(reply, contains('Set the deadline'));
+      expect(deadline.year, tomorrow.year);
+      expect(deadline.month, tomorrow.month);
+      expect(deadline.day, tomorrow.day);
+    });
+
+    test('sets a task deadline to a specific date', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-date',
+          title: 'Study Chemistry',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Study Chemistry deadline to October 25, 2026',
+      );
+
+      final deadline = repository.tasks.single.deadline!;
+
+      expect(reply, contains('2026-10-25'));
+      expect(deadline.year, 2026);
+      expect(deadline.month, 10);
+      expect(deadline.day, 25);
+    });
+
+    test('rejects an invalid deadline date', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-invalid',
+          title: 'Study Biology',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Study Biology deadline to February 30, 2027',
+      );
+
+      expect(reply, contains('could not understand the deadline'));
+      expect(repository.tasks.single.deadline, isNull);
+    });
+
+    test('removes an existing task deadline', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-remove',
+          title: 'Finish Assignment',
+          deadline: DateTime(2026, 11, 1),
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Remove Finish Assignment deadline');
+
+      expect(reply, contains('Removed the deadline'));
+      expect(repository.tasks.single.deadline, isNull);
+    });
+
+    test('changes task duration in minutes', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-duration-minutes',
+          title: 'Study Physics',
+          estimatedMinutes: 30,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Change Study Physics duration to 60 minutes',
+      );
+
+      expect(reply, contains('60 minutes'));
+      expect(repository.tasks.single.estimatedMinutes, 60);
+    });
+
+    test('converts a duration in hours to minutes', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-duration-hours',
+          title: 'Revise Mathematics',
+          estimatedMinutes: 30,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Revise Mathematics duration to 2 hours',
+      );
+
+      expect(reply, contains('120 minutes'));
+      expect(repository.tasks.single.estimatedMinutes, 120);
+    });
+
+    test('does not set a deadline when the task name is ambiguous', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-ambiguous-1',
+          title: 'Study Physics Advanced',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'test-deadline-ambiguous-2',
+          title: 'Study Physics Theory',
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set Study Physics deadline to tomorrow',
+      );
+
+      expect(reply, contains('identify one matching task'));
+      expect(repository.tasks.every((task) => task.deadline == null), isTrue);
+    });
   });
 }

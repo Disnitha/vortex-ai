@@ -1,16 +1,6 @@
-enum TaskPriority {
-  low,
-  medium,
-  high,
-  urgent,
-}
+enum TaskPriority { low, medium, high, urgent }
 
-enum TaskStatus {
-  pending,
-  inProgress,
-  completed,
-  missed,
-}
+enum TaskStatus { pending, inProgress, completed, missed }
 
 class Task {
   final String id;
@@ -44,6 +34,7 @@ class Task {
     TaskPriority? priority,
     TaskStatus? status,
     DateTime? deadline,
+    bool clearDeadline = false,
     int? estimatedMinutes,
     String? category,
     bool? isRecurring,
@@ -55,7 +46,7 @@ class Task {
       description: description ?? this.description,
       priority: priority ?? this.priority,
       status: status ?? this.status,
-      deadline: deadline ?? this.deadline,
+      deadline: clearDeadline ? null : deadline ?? this.deadline,
       estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
       category: category ?? this.category,
       isRecurring: isRecurring ?? this.isRecurring,

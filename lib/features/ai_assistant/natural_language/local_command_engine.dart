@@ -84,6 +84,68 @@ class LocalCommandEngine {
       return _completeTask(completeMatch.group(1)!.trim());
     }
 
+    final renameMatch = RegExp(
+      r'^(?:please\s+)?rename\s+(.+?)\s+to\s+(.+?)[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (renameMatch != null) {
+      return _renameTask(
+        renameMatch.group(1)!.trim(),
+        renameMatch.group(2)!.trim(),
+      );
+    }
+
+    final priorityMatch = RegExp(
+      r'^(?:please\s+)?(?:set|change)\s+(.+?)\s+'
+      r'(?:to|as)\s+(low|medium|high|urgent)'
+      r'(?:\s+priority)?[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (priorityMatch != null) {
+      return _changeTaskPriority(
+        priorityMatch.group(1)!.trim(),
+        priorityMatch.group(2)!.toLowerCase(),
+      );
+    }
+
+    final removeDeadlineMatch = RegExp(
+      r'^(?:please\s+)?(?:remove|clear)\s+(.+?)\s+deadline[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (removeDeadlineMatch != null) {
+      return _removeTaskDeadline(removeDeadlineMatch.group(1)!.trim());
+    }
+
+    final deadlineMatch = RegExp(
+      r'^(?:please\s+)?(?:set|change)\s+(.+?)\s+deadline\s+to\s+(.+?)[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (deadlineMatch != null) {
+      return _setTaskDeadline(
+        deadlineMatch.group(1)!.trim(),
+        deadlineMatch.group(2)!.trim(),
+      );
+    }
+
+    final durationMatch = RegExp(
+      r'^(?:please\s+)?(?:set|change|update)\s+(.+?)\s+'
+      r'(?:estimated duration|duration|time estimate)\s+to\s+(\d+)\s*'
+      r'(minutes?|mins?|hours?|hrs?)[.!]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (durationMatch != null) {
+      final value = int.parse(durationMatch.group(2)!);
+      final unit = durationMatch.group(3)!.toLowerCase();
+      final minutes = unit.startsWith('h') ? value * 60 : value;
+
+      return _changeTaskDuration(durationMatch.group(1)!.trim(), minutes);
+    }
+
     if (_asksWhatToDoNext(normalized)) {
       return _recommendNextTask();
     }
@@ -304,6 +366,210 @@ class LocalCommandEngine {
     await _taskRepository.reopenTask(task.id);
 
     return '"${task.title}" has been reopened and is now pending.';
+  }
+
+  Future<String> _renameTask(String oldTitle, String newTitle) async {
+    final task = _findTask(oldTitle);
+    final cleanTitle = newTitle.replaceFirst(RegExp(r'[.!?]+$'), '').trim();
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$oldTitle". '
+          'Please check the title and try again.';
+    }
+
+    if (cleanTitle.isEmpty) {
+      return 'Please provide a new title for the task.';
+    }
+
+    final duplicate = _taskRepository.tasks.any(
+      (other) =>
+          other.id != task.id &&
+          other.title.toLowerCase() == cleanTitle.toLowerCase(),
+    );
+
+    if (duplicate) {
+      return 'A task named "$cleanTitle" already exists.';
+    }
+
+    if (task.title == cleanTitle) {
+      return 'The task already has that title.';
+    }
+
+    await _taskRepository.updateTask(task.copyWith(title: cleanTitle));
+
+    return 'Renamed "${task.title}" to "$cleanTitle".';
+  }
+
+  Future<String> _changeTaskPriority(String title, String priorityName) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    final priority = TaskPriority.values.firstWhere(
+      (value) => value.name == priorityName,
+    );
+
+    if (task.priority == priority) {
+      return '"${task.title}" already has ${priority.name} priority.';
+    }
+
+    await _taskRepository.updateTask(task.copyWith(priority: priority));
+
+    return 'Updated "${task.title}" to ${priority.name} priority.';
+  }
+
+  Future<String> _removeTaskDeadline(String title) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    if (task.deadline == null) {
+      return '"${task.title}" does not have a deadline to remove.';
+    }
+
+    await _taskRepository.updateTask(task.copyWith(clearDeadline: true));
+
+    return 'Removed the deadline for "${task.title}".';
+  }
+
+  Future<String> _setTaskDeadline(String title, String datePhrase) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    final now = DateTime.now();
+    final phrase = datePhrase
+        .trim()
+        .replaceFirst(RegExp(r'[.!?]+$'), '')
+        .trim()
+        .toLowerCase();
+
+    DateTime? deadline;
+
+    if (phrase == 'today') {
+      deadline = DateTime(now.year, now.month, now.day);
+    } else if (phrase == 'tomorrow') {
+      final tomorrow = now.add(const Duration(days: 1));
+      deadline = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+    } else {
+      final isoMatch = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$')
+          .firstMatch(phrase);
+
+      final monthMatch = RegExp(
+        r'^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|'
+        r'may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|'
+        r'oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+'
+        r'(\d{1,2})(?:,?\s+(\d{4}))?$',
+      ).firstMatch(phrase);
+
+      if (isoMatch != null) {
+        final year = int.parse(isoMatch.group(1)!);
+        final month = int.parse(isoMatch.group(2)!);
+        final day = int.parse(isoMatch.group(3)!);
+
+        if (month >= 1 && month <= 12) {
+          final candidate = DateTime(year, month, day);
+
+          if (candidate.year == year &&
+              candidate.month == month &&
+              candidate.day == day) {
+            deadline = candidate;
+          }
+        }
+      } else if (monthMatch != null) {
+        const monthNames = <String, int>{
+          'jan': 1,
+          'january': 1,
+          'feb': 2,
+          'february': 2,
+          'mar': 3,
+          'march': 3,
+          'apr': 4,
+          'april': 4,
+          'may': 5,
+          'jun': 6,
+          'june': 6,
+          'jul': 7,
+          'july': 7,
+          'aug': 8,
+          'august': 8,
+          'sep': 9,
+          'september': 9,
+          'oct': 10,
+          'october': 10,
+          'nov': 11,
+          'november': 11,
+          'dec': 12,
+          'december': 12,
+        };
+
+        final month = monthNames[monthMatch.group(1)!];
+        final day = int.parse(monthMatch.group(2)!);
+        final suppliedYear = monthMatch.group(3);
+
+        if (month != null) {
+          final year = suppliedYear == null
+              ? now.year
+              : int.parse(suppliedYear);
+          final candidate = DateTime(year, month, day);
+
+          if (candidate.year == year &&
+              candidate.month == month &&
+              candidate.day == day) {
+            deadline = candidate;
+
+            if (suppliedYear == null &&
+                deadline.isBefore(DateTime(now.year, now.month, now.day))) {
+              deadline = DateTime(year + 1, month, day);
+            }
+          }
+        }
+      }
+    }
+
+    if (deadline == null) {
+      return 'I could not understand the deadline "$datePhrase". '
+          'Try "tomorrow", "October 25", or "2026-10-25".';
+    }
+
+    await _taskRepository.updateTask(task.copyWith(deadline: deadline));
+
+    final formattedDate =
+        '${deadline.year.toString().padLeft(4, '0')}-'
+        '${deadline.month.toString().padLeft(2, '0')}-'
+        '${deadline.day.toString().padLeft(2, '0')}';
+
+    return 'Set the deadline for "${task.title}" to $formattedDate.';
+  }
+
+  Future<String> _changeTaskDuration(String title, int minutes) async {
+    final task = _findTask(title);
+
+    if (task == null) {
+      return 'I could not identify one matching task named "$title". '
+          'Please check the title and try again.';
+    }
+
+    if (minutes < 1 || minutes > 1440) {
+      return 'Please choose a duration between 1 and 1440 minutes.';
+    }
+
+    if (task.estimatedMinutes == minutes) {
+      return '"${task.title}" is already estimated at $minutes minutes.';
+    }
+
+    await _taskRepository.updateTask(task.copyWith(estimatedMinutes: minutes));
+
+    return 'Updated "${task.title}" duration to $minutes minutes.';
   }
 
   String _recommendNextTask() {
