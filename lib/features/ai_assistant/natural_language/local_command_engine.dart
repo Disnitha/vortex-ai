@@ -70,10 +70,15 @@ class LocalCommandEngine {
       return _createTask(createMatch.group(1)!.trim());
     }
 
-    final completeMatch = RegExp(
-      r'^(?:please\s+)?(?:mark|set)\s+(.+?)\s+as\s+completed[.!]?$',
-      caseSensitive: false,
-    ).firstMatch(text);
+    final completeMatch =
+        RegExp(
+          r'^(?:please\s+)?(?:mark|set)\s+(.+?)\s+as\s+completed[.!]?$',
+          caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r'^(?:please\s+)?(?:complete|finish)\s+(.+?)[.!]?$',
+          caseSensitive: false,
+        ).firstMatch(text);
 
     if (completeMatch != null) {
       return _completeTask(completeMatch.group(1)!.trim());
@@ -106,14 +111,14 @@ class LocalCommandEngine {
   }
 
   bool _asksForPendingTasks(String text) {
-    return text.contains('pending tasks') ||
-        text.contains('show my tasks') ||
-        text.contains('organize') ||
-        text.contains('organise') ||
-        text.contains('list my tasks') ||
-        text.contains('show tasks') ||
-        text.contains('my to-do list') ||
-        text.contains('my todo list');
+    return RegExp(
+      r'\b(?:pending tasks|outstanding tasks|show my tasks|'
+      r'list my tasks|show tasks|list tasks|all my tasks|'
+      r'my to-do list|my todo list|what tasks do i have|'
+      r'what are my tasks|show me my tasks|'
+      r'what do i need to do|organize my tasks|'
+      r'organise my tasks)\b',
+    ).hasMatch(text);
   }
 
   bool _asksWhatToDoNext(String text) {
@@ -181,27 +186,18 @@ class LocalCommandEngine {
   }
 
   Future<String> _completeTask(String title) async {
-    final query = title.toLowerCase().trim();
-    final tasks = _taskRepository.tasks;
-
-    final matches = tasks.where((task) => task.title.toLowerCase() == query);
-
-    final task = matches.isNotEmpty
-        ? matches.first
-        : _findPartialMatch(tasks, query);
+    final task = _findTask(title);
 
     if (task == null) {
-      return 'I could not find a task named "$title". '
-          'Check the task title and try again.';
+      return 'I could not find a task named "$title" or identify one '
+          'unique match. Check the title and try again.';
     }
 
     if (task.status == TaskStatus.completed) {
       return '"${task.title}" is already completed.';
     }
 
-    await _taskRepository.updateTask(
-      task.copyWith(status: TaskStatus.completed),
-    );
+    await _taskRepository.completeTask(task.id);
 
     return 'Done! "${task.title}" has been marked as completed.';
   }

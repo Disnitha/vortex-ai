@@ -180,5 +180,66 @@ void main() {
         isTrue,
       );
     });
+
+    test('understands the complete command', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-natural-complete-1',
+          title: 'Study Biology',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Complete Study Biology');
+
+      expect(reply, contains('marked as completed'));
+      expect(repository.tasks.single.status, TaskStatus.completed);
+    });
+
+    test(
+      'does not complete a task when duplicate titles are ambiguous',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'test-duplicate-1',
+            title: 'Study Physics',
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+        await repository.addTask(
+          Task(
+            id: 'test-duplicate-2',
+            title: 'Study Physics',
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        );
+
+        final reply = await engine.respondTo('Mark Study Physics as completed');
+
+        expect(reply, contains('unique match'));
+        expect(
+          repository.tasks.every((task) => task.status == TaskStatus.pending),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'lists tasks without treating organize as a task-list command',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'test-organize-1',
+            title: 'Study Chemistry',
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+
+        final reply = await engine.respondTo('Help me organize my week');
+
+        expect(reply, contains('not a connected generative AI model'));
+        expect(reply, isNot(contains('Here are your outstanding tasks')));
+      },
+    );
   });
 }
