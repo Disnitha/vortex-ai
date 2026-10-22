@@ -28,10 +28,7 @@ void main() {
 
       expect(result, isNotNull);
       expect(result!.startTime, start);
-      expect(
-        result.endTime,
-        DateTime(2026, 9, 22, 10, 0),
-      );
+      expect(result.endTime, DateTime(2026, 9, 22, 10, 0));
     });
 
     test('avoids an existing time block', () {
@@ -62,14 +59,8 @@ void main() {
       );
 
       expect(result, isNotNull);
-      expect(
-        result!.startTime,
-        DateTime(2026, 9, 22, 10, 0),
-      );
-      expect(
-        result.endTime,
-        DateTime(2026, 9, 22, 11, 0),
-      );
+      expect(result!.startTime, DateTime(2026, 9, 22, 10, 0));
+      expect(result.endTime, DateTime(2026, 9, 22, 11, 0));
     });
 
     test('returns null when there is not enough time', () {
@@ -125,7 +116,7 @@ void main() {
       expect(result!.startTime, DateTime(2026, 9, 22, 10, 10));
       expect(result.endTime, DateTime(2026, 9, 22, 11, 10));
     });
-        test('returns null when task duration is zero', () {
+    test('returns null when task duration is zero', () {
       final engine = TimeBlockingEngine();
 
       final task = Task(
@@ -164,7 +155,7 @@ void main() {
 
       expect(result, isNull);
     });
-    
+
     test('finds a conflict-free slot with overlapping unsorted blocks', () {
       final engine = TimeBlockingEngine();
       final start = DateTime(2026, 9, 22, 9, 0);
@@ -197,14 +188,14 @@ void main() {
         availableEnd: end,
         existingBlocks: [laterBlock, earlierBlock],
       );
-    
+
       expect(result, isNotNull);
       expect(result!.startTime, DateTime(2026, 9, 22, 11, 0));
       expect(result.endTime, DateTime(2026, 9, 22, 12, 0));
       expect(result.overlaps(laterBlock), isFalse);
       expect(result.overlaps(earlierBlock), isFalse);
     });
-    
+
     test('starts a task exactly when an appointment ends', () {
       final engine = TimeBlockingEngine();
       final start = DateTime(2026, 9, 22, 9, 0);
@@ -235,6 +226,55 @@ void main() {
       expect(result!.startTime, appointment.endTime);
       expect(result.endTime, DateTime(2026, 9, 22, 11, 0));
       expect(result.overlaps(appointment), isFalse);
+    });
+
+    test('skips a chain of overlapping blocks to find the next free slot', () {
+      final engine = TimeBlockingEngine();
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 13, 0);
+
+      final task = Task(
+        id: 'chain-task',
+        title: 'Study session',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final blocks = [
+        TimeBlock(
+          id: 'block-3',
+          taskId: 'appointment-3',
+          startTime: DateTime(2026, 9, 22, 10, 30),
+          endTime: DateTime(2026, 9, 22, 11, 30),
+        ),
+        TimeBlock(
+          id: 'block-1',
+          taskId: 'appointment-1',
+          startTime: DateTime(2026, 9, 22, 9, 30),
+          endTime: DateTime(2026, 9, 22, 10, 15),
+        ),
+        TimeBlock(
+          id: 'block-2',
+          taskId: 'appointment-2',
+          startTime: DateTime(2026, 9, 22, 10, 0),
+          endTime: DateTime(2026, 9, 22, 10, 45),
+        ),
+      ];
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: blocks,
+      );
+
+      expect(result, isNotNull);
+      expect(result!.startTime, DateTime(2026, 9, 22, 11, 30));
+      expect(result.endTime, DateTime(2026, 9, 22, 12, 30));
+
+      for (final block in blocks) {
+        expect(result.overlaps(block), isFalse);
+      }
     });
   });
 }
