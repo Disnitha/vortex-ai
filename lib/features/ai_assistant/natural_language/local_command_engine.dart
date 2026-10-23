@@ -25,6 +25,10 @@ class LocalCommandEngine {
       return _listCompletedTasks();
     }
 
+    if (_asksForQuickTask(normalized)) {
+      return _recommendQuickTask();
+    }
+
     if (_asksWhatToDoNext(normalized)) {
       return _recommendNextTask();
     }
@@ -45,7 +49,10 @@ class LocalCommandEngine {
 
     if (availableMinutes != null &&
         _asksForAvailableTimeRecommendation(normalized)) {
-      return _recommendTaskForAvailableTime(availableMinutes);
+      return _recommendTaskForAvailableTime(
+        availableMinutes,
+        beforeClass: normalized.contains('before class'),
+      );
     }
 
     final startMatch = RegExp(
@@ -250,6 +257,17 @@ class LocalCommandEngine {
         text.contains('whats most important');
   }
 
+  bool _asksForQuickTask(String text) {
+    return text.contains('something quick') ||
+        text.contains('something short') ||
+        text.contains('a quick task') ||
+        text.contains('a short task') ||
+        text.contains('quick task') ||
+        text.contains('short task') ||
+        text.contains('quick thing to do') ||
+        text.contains('something easy to do');
+  }
+
   bool _asksForMostUrgentTask(String text) {
     return text.contains('most urgent task') ||
         text.contains('most urgent') ||
@@ -408,7 +426,10 @@ class LocalCommandEngine {
         : amount;
   }
 
-  String _recommendTaskForAvailableTime(int availableMinutes) {
+  String _recommendTaskForAvailableTime(
+    int availableMinutes, {
+    bool beforeClass = false,
+  }) {
     final tasks =
         _taskRepository.tasks
             .where(
@@ -417,7 +438,21 @@ class LocalCommandEngine {
                   task.estimatedMinutes <= availableMinutes,
             )
             .toList()
-          ..sort(_compareTasks);
+          ..sort((a, b) {
+            if (beforeClass) {
+              // Before class, prefer shorter tasks that can be finished comfortably.
+              final durationComparison = a.estimatedMinutes.compareTo(
+                b.estimatedMinutes,
+              );
+
+              if (durationComparison != 0) {
+                return durationComparison;
+              }
+            }
+
+            // Otherwise, preserve the existing priority/deadline ordering.
+            return _compareTasks(a, b);
+          });
 
     if (tasks.isEmpty) {
       return 'You have no pending tasks estimated to fit within '
@@ -426,9 +461,12 @@ class LocalCommandEngine {
 
     final task = tasks.first;
 
-    return 'With $availableMinutes minutes available, I recommend '
-        '"${task.title}". It has ${task.priority.name} priority and '
-        'should take about ${task.estimatedMinutes} minutes.';
+    final context = beforeClass
+        ? 'With $availableMinutes minutes available before class, I recommend'
+        : 'With $availableMinutes minutes available, I recommend';
+
+    return '$context "${task.title}". It has ${task.priority.name} priority '
+        'and should take about ${task.estimatedMinutes} minutes.';
   }
 
   bool _asksAboutUpcomingDeadlines(String text) {
@@ -911,6 +949,37 @@ class LocalCommandEngine {
     return 'I recommend starting with "${task.title}". '
         'It has ${task.priority.name} priority and should take about '
         '${task.estimatedMinutes} minutes.$deadlineText';
+  }
+
+  String _recommendQuickTask() {
+    final tasks =
+        _taskRepository.tasks
+            .where((task) => task.status == TaskStatus.pending)
+            .toList()
+          ..sort((a, b) {
+            // Prefer the task that takes the least time.
+            final durationComparison = a.estimatedMinutes.compareTo(
+              b.estimatedMinutes,
+            );
+
+            // If durations are equal, use the existing priority/deadline rules.
+            if (durationComparison != 0) {
+              return durationComparison;
+            }
+
+            return _compareTasks(a, b);
+          });
+
+    if (tasks.isEmpty) {
+      return 'You have no pending tasks to recommend right now. '
+          'Create a task whenever you are ready.';
+    }
+
+    final task = tasks.first;
+
+    return 'For something quick, I recommend "${task.title}". '
+        'It has ${task.priority.name} priority and should take about '
+        '${task.estimatedMinutes} minutes.';
   }
 
   int _compareTasks(Task a, Task b) {
