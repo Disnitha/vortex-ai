@@ -567,5 +567,68 @@ void main() {
         expect(reply, contains('Physics Revision'), reason: phrase);
       }
     });
+
+    test(
+      'recommends the highest-priority pending task as most urgent',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'urgent-test-low',
+            title: 'Read Notes',
+            priority: TaskPriority.low,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'urgent-test-high',
+            title: 'Finish Physics',
+            priority: TaskPriority.high,
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'urgent-test-urgent',
+            title: 'Submit Assignment',
+            priority: TaskPriority.urgent,
+            createdAt: DateTime(2026, 1, 3),
+          ),
+        );
+
+        final reply = await engine.respondTo('What is my most urgent task?');
+
+        expect(reply, contains('Submit Assignment'));
+        expect(reply, contains('urgent priority'));
+      },
+    );
+
+    test('does not recommend completed tasks as most urgent', () async {
+      await repository.addTask(
+        Task(
+          id: 'urgent-test-completed',
+          title: 'Completed Revision',
+          priority: TaskPriority.urgent,
+          status: TaskStatus.completed,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'urgent-test-pending',
+          title: 'Study Mathematics',
+          priority: TaskPriority.high,
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+
+      final reply = await engine.respondTo('What is my most urgent task?');
+
+      expect(reply, contains('Study Mathematics'));
+      expect(reply, isNot(contains('Completed Revision')));
+    });
   });
 }

@@ -29,6 +29,10 @@ class LocalCommandEngine {
       return _recommendNextTask();
     }
 
+    if (_asksForMostUrgentTask(normalized)) {
+      return _recommendMostUrgentTask();
+    }
+
     if (_asksForPendingTasks(normalized)) {
       return _listPendingTasks();
     }
@@ -233,6 +237,38 @@ class LocalCommandEngine {
         text.contains('what is most important') ||
         text.contains("what's most important") ||
         text.contains('whats most important');
+  }
+
+  bool _asksForMostUrgentTask(String text) {
+    return text.contains('most urgent task') ||
+        text.contains('most urgent') ||
+        text.contains('highest priority task') ||
+        text.contains('highest priority') ||
+        text.contains('most important task') ||
+        text.contains('which task is most important');
+  }
+
+  String _recommendMostUrgentTask() {
+    final tasks =
+        _taskRepository.tasks
+            .where((task) => task.status == TaskStatus.pending)
+            .toList()
+          ..sort(_compareTasks);
+
+    if (tasks.isEmpty) {
+      return 'You have no pending tasks to recommend as most urgent. '
+          'Create a task whenever you are ready.';
+    }
+
+    final task = tasks.first;
+
+    final deadlineText = task.deadline == null
+        ? ''
+        : ' Its deadline is ${task.deadline!.toLocal()}.';
+
+    return 'Your most urgent pending task is "${task.title}". '
+        'It has ${task.priority.name} priority and should take about '
+        '${task.estimatedMinutes} minutes.$deadlineText';
   }
 
   String _listPendingTasks() {
