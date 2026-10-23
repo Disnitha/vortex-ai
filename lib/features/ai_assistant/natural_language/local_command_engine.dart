@@ -165,6 +165,13 @@ class LocalCommandEngine {
           'These commands run locally using your saved Vortex tasks.';
     }
 
+    if (RegExp(
+      r'^(?:what am i working on|what am i currently working on|show my in-progress tasks|show tasks in progress)[?.!]*$',
+      caseSensitive: false,
+    ).hasMatch(text.trim())) {
+      return _listInProgressTasks();
+    }
+
     return 'I am using Vortex AI’s free local command engine, not a '
         'connected generative AI model yet. Try “help” to see the commands '
         'I currently understand.';
@@ -221,6 +228,22 @@ class LocalCommandEngine {
         .join('\n');
 
     return 'Here are your outstanding tasks:\n\n$lines';
+  }
+
+  String _listInProgressTasks() {
+    final tasks =
+        _taskRepository.tasks
+            .where((task) => task.status == TaskStatus.inProgress)
+            .toList()
+          ..sort(_compareTasks);
+
+    if (tasks.isEmpty) {
+      return 'There are no tasks currently in progress.';
+    }
+
+    final taskList = tasks.map((task) => '• ${task.title}').join('\n');
+
+    return 'You are currently working on:\n\n$taskList';
   }
 
   Future<String> _createTask(String title) async {

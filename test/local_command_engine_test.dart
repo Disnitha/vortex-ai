@@ -125,6 +125,45 @@ void main() {
       expect(reply, contains('in progress'));
     });
 
+    test('lists only tasks currently in progress', () async {
+      await repository.addTask(
+        Task(
+          id: 'test-working-1',
+          title: 'Study Physics',
+          status: TaskStatus.inProgress,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'test-working-2',
+          title: 'Finish ICT Assignment',
+          status: TaskStatus.pending,
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'test-working-3',
+          title: 'Read Chemistry Notes',
+          status: TaskStatus.completed,
+          createdAt: DateTime(2026, 1, 3),
+        ),
+      );
+
+      final reply = await engine.respondTo('What am I working on?');
+
+      expect(reply, contains('Study Physics'));
+      expect(reply, isNot(contains('Finish ICT Assignment')));
+      expect(reply, isNot(contains('Read Chemistry Notes')));
+    });
+
+    test('reports when no tasks are in progress', () async {
+      final reply = await engine.respondTo('What am I working on?');
+
+      expect(reply, contains('no tasks currently in progress'));
+    });
+
     test('starts a pending task', () async {
       await repository.addTask(
         Task(
