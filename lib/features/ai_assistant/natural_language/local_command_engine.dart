@@ -29,6 +29,10 @@ class LocalCommandEngine {
       return _recommendNextTask();
     }
 
+    if (_asksAboutUpcomingDeadlines(normalized)) {
+      return _listUpcomingDeadlines();
+    }
+
     if (_asksForMostUrgentTask(normalized)) {
       return _recommendMostUrgentTask();
     }
@@ -246,6 +250,45 @@ class LocalCommandEngine {
         text.contains('highest priority') ||
         text.contains('most important task') ||
         text.contains('which task is most important');
+  }
+
+  bool _asksAboutUpcomingDeadlines(String text) {
+    return text.contains('upcoming deadline') ||
+        text.contains('deadlines are coming up') ||
+        text.contains('deadline is coming up') ||
+        text.contains('tasks due soon') ||
+        text.contains('due soon') ||
+        text.contains('what is due today') ||
+        text.contains("what's due today") ||
+        text.contains('tasks due today') ||
+        text.contains('due before tomorrow');
+  }
+
+  String _listUpcomingDeadlines() {
+    final now = DateTime.now();
+
+    final tasks =
+        _taskRepository.tasks
+            .where(
+              (task) =>
+                  task.status == TaskStatus.pending &&
+                  task.deadline != null &&
+                  !task.deadline!.isBefore(now),
+            )
+            .toList()
+          ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+
+    if (tasks.isEmpty) {
+      return 'You have no upcoming deadlines for pending tasks.';
+    }
+
+    final buffer = StringBuffer('Here are your upcoming deadlines:\n');
+
+    for (final task in tasks) {
+      buffer.writeln('- "${task.title}" — due ${task.deadline!.toLocal()}.');
+    }
+
+    return buffer.toString().trim();
   }
 
   String _recommendMostUrgentTask() {

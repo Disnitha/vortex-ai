@@ -630,5 +630,64 @@ void main() {
       expect(reply, contains('Study Mathematics'));
       expect(reply, isNot(contains('Completed Revision')));
     });
+
+    test('lists pending tasks with upcoming deadlines', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'deadline-test-soon',
+          title: 'Submit Physics Assignment',
+          priority: TaskPriority.high,
+          deadline: now.add(const Duration(hours: 2)),
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'deadline-test-later',
+          title: 'Revise ICT',
+          priority: TaskPriority.medium,
+          deadline: now.add(const Duration(days: 5)),
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('What deadlines are coming up?');
+
+      expect(reply, contains('Submit Physics Assignment'));
+      expect(reply, contains('Revise ICT'));
+    });
+
+    test('does not list completed tasks in upcoming deadlines', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'deadline-test-completed',
+          title: 'Finished Mathematics',
+          priority: TaskPriority.urgent,
+          status: TaskStatus.completed,
+          deadline: now.add(const Duration(hours: 1)),
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'deadline-test-pending',
+          title: 'Study Physics',
+          priority: TaskPriority.high,
+          deadline: now.add(const Duration(hours: 3)),
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('What deadlines are coming up?');
+
+      expect(reply, contains('Study Physics'));
+      expect(reply, isNot(contains('Finished Mathematics')));
+    });
   });
 }
