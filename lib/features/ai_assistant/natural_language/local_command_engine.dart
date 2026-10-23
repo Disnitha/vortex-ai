@@ -270,6 +270,15 @@ class LocalCommandEngine {
   }
 
   int? _extractAvailableMinutes(String text) {
+    if (RegExp(r'\bhalf\s+an?\s+hour\b').hasMatch(text) ||
+        RegExp(r'\bhalf\s+hour\b').hasMatch(text)) {
+      return 30;
+    }
+
+    if (RegExp(r'\b(?:an?|one)\s+hour\b').hasMatch(text)) {
+      return 60;
+    }
+
     final match = RegExp(r'(\d+)\s*(minutes?|mins?|hours?|hrs?)\b')
         .firstMatch(text);
 

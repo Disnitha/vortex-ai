@@ -748,5 +748,68 @@ void main() {
       expect(reply, contains('Practice Mathematics'));
       expect(reply, isNot(contains('Finished ICT Revision')));
     });
+
+    test(
+      'understands half an hour for available-time recommendations',
+      () async {
+        final now = DateTime.now();
+
+        await repository.addTask(
+          Task(
+            id: 'time-test-half-hour-fit',
+            title: 'Review ICT Notes',
+            estimatedMinutes: 25,
+            priority: TaskPriority.medium,
+            createdAt: now,
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'time-test-half-hour-too-long',
+            title: 'Complete Physics Paper',
+            estimatedMinutes: 45,
+            priority: TaskPriority.high,
+            createdAt: now,
+          ),
+        );
+
+        final reply = await engine.respondTo(
+          'I have half an hour. What can I do?',
+        );
+
+        expect(reply, contains('Review ICT Notes'));
+        expect(reply, isNot(contains('Complete Physics Paper')));
+      },
+    );
+
+    test('understands an hour for available-time recommendations', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-fit',
+          title: 'Study Mathematics',
+          estimatedMinutes: 50,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('I have an hour. What can I do?');
+
+      expect(reply, contains('Study Mathematics'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+    });
   });
 }
