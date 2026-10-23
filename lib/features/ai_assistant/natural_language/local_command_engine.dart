@@ -92,10 +92,18 @@ class LocalCommandEngine {
       return _completeTask(completeMatch.group(1)!.trim());
     }
 
-    final renameMatch = RegExp(
-      r'^(?:please\s+)?rename\s+(.+?)\s+to\s+(.+?)[.!]?$',
+    final isDurationCommand = RegExp(
+      r'\b(?:estimated duration|duration|time estimate)\s+to\s+'
+      r'\d+\s*(?:minutes?|mins?|hours?|hrs?)[.!]?$',
       caseSensitive: false,
-    ).firstMatch(text);
+    ).hasMatch(text);
+
+    final renameMatch = isDurationCommand
+        ? null
+        : RegExp(
+            r'^(?:please\s+)?(?:rename|change)\s+(.+?)\s+to\s+(.+?)[.!]?$',
+            caseSensitive: false,
+          ).firstMatch(text);
 
     if (renameMatch != null) {
       return _renameTask(
@@ -104,12 +112,23 @@ class LocalCommandEngine {
       );
     }
 
-    final priorityMatch = RegExp(
-      r'^(?:please\s+)?(?:set|change)\s+(.+?)\s+'
-      r'(?:to|as)\s+(low|medium|high|urgent)'
-      r'(?:\s+priority)?[.!]?$',
-      caseSensitive: false,
-    ).firstMatch(text);
+    final priorityMatch =
+        RegExp(
+          r'^(?:please\s+)?(?:set|change)\s+(.+?)\s+'
+          r'(?:to|as)\s+(low|medium|high|urgent)'
+          r'(?:\s+priority)?[.!]?$',
+          caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r'^(?:please\s+)?make\s+(.+?)\s+'
+          r'(low|medium|high|urgent)\s+priority[.!]?$',
+          caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r'^(?:please\s+)?give\s+(.+?)\s+'
+          r'(low|medium|high|urgent)\s+priority[.!]?$',
+          caseSensitive: false,
+        ).firstMatch(text);
 
     if (priorityMatch != null) {
       return _changeTaskPriority(

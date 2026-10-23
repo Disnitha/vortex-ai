@@ -304,6 +304,68 @@ void main() {
       expect(task.estimatedMinutes, 45);
     });
 
+    test('supports change task title phrasing', () async {
+      await repository.addTask(
+        Task(
+          id: 'flex-rename-1',
+          title: 'Physics Revision',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Change Physics Revision to Physics Past Papers',
+      );
+
+      expect(reply, contains('Physics Past Papers'));
+      expect(
+        repository.tasks.any((task) => task.title == 'Physics Past Papers'),
+        isTrue,
+      );
+    });
+
+    test('supports make task high priority phrasing', () async {
+      await repository.addTask(
+        Task(
+          id: 'flex-priority-1',
+          title: 'ICT Assignment',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Make ICT Assignment high priority');
+
+      expect(reply, contains('high priority'));
+      expect(
+        repository.tasks
+            .firstWhere((task) => task.id == 'flex-priority-1')
+            .priority,
+        TaskPriority.high,
+      );
+    });
+
+    test('supports give task urgent priority phrasing', () async {
+      await repository.addTask(
+        Task(
+          id: 'flex-priority-2',
+          title: 'Physics Revision',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Give Physics Revision urgent priority',
+      );
+
+      expect(reply, contains('urgent priority'));
+      expect(
+        repository.tasks
+            .firstWhere((task) => task.id == 'flex-priority-2')
+            .priority,
+        TaskPriority.urgent,
+      );
+    });
+
     test('changes a task priority', () async {
       await repository.addTask(
         Task(
