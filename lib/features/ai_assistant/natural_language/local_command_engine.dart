@@ -216,8 +216,23 @@ class LocalCommandEngine {
   bool _asksWhatToDoNext(String text) {
     return text.contains('what should i do next') ||
         text.contains('what do i do next') ||
+        text.contains('what should i work on') ||
+        text.contains('what do i work on') ||
+        text.contains('what to work on') ||
+        text.contains('what is my next task') ||
+        text.contains("what's my next task") ||
+        text.contains('whats my next task') ||
         text.contains('next task') ||
-        text.contains('recommend a task');
+        text.contains('recommend a task') ||
+        text.contains('recommend my next task') ||
+        text.contains('help me decide what to do') ||
+        text.contains('help me decide what to work on') ||
+        text.contains('which task should i start') ||
+        text.contains('which task should i do') ||
+        text.contains('which task is most important') ||
+        text.contains('what is most important') ||
+        text.contains("what's most important") ||
+        text.contains('whats most important');
   }
 
   String _listPendingTasks() {

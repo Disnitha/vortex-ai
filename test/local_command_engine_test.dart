@@ -545,5 +545,27 @@ void main() {
       expect(reply, contains('identify one matching task'));
       expect(repository.tasks.every((task) => task.deadline == null), isTrue);
     });
+
+    test('recognizes different next-task recommendation phrases', () async {
+      await repository.addTask(
+        Task(
+          id: 'recommend-flex-1',
+          title: 'Physics Revision',
+          priority: TaskPriority.high,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      for (final phrase in [
+        'What should I work on?',
+        "What's my next task?",
+        'Help me decide what to do',
+        'Which task should I start?',
+      ]) {
+        final reply = await engine.respondTo(phrase);
+
+        expect(reply, contains('Physics Revision'), reason: phrase);
+      }
+    });
   });
 }
