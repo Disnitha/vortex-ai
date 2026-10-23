@@ -811,5 +811,44 @@ void main() {
       expect(reply, contains('Study Mathematics'));
       expect(reply, isNot(contains('Complete Physics Paper')));
     });
+
+    test('understands half an hour phrased as I have got', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-got-half-hour',
+          title: 'Review ICT Notes',
+          estimatedMinutes: 25,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        "I've got half an hour. What can I do?",
+      );
+
+      expect(reply, contains('Review ICT Notes'));
+    });
+
+    test('understands an hour to spare', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-to-spare',
+          title: 'Study Mathematics',
+          estimatedMinutes: 50,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo("I've got an hour to spare.");
+
+      expect(reply, contains('Study Mathematics'));
+      expect(reply, contains('60 minutes'));
+    });
   });
 }
