@@ -269,104 +269,143 @@ class LocalCommandEngine {
         text.contains('task i can finish') ||
         text.contains('to spare') ||
         text.contains('minutes available') ||
-        text.contains('what can i finish in');
+        text.contains('hours available') ||
+        text.contains('hour available') ||
+        text.contains('what can i finish in') ||
+        text.contains('i have an hour') ||
+        text.contains('i have a hour') ||
+        text.contains('i have two hours') ||
+        text.contains('i have one hour');
   }
 
   int? _extractAvailableMinutes(String text) {
-    if (RegExp(r'\bhalf\s+an?\s+hour\b').hasMatch(text) ||
-        RegExp(r'\bhalf\s+hour\b').hasMatch(text)) {
+    final normalized = text.toLowerCase();
+
+    // Check 90 minutes before matching half an hour.
+    if (RegExp(r'\ban?\s+hour\s+and\s+a\s+half\b').hasMatch(normalized) ||
+        RegExp(r'\ban?\s+hour\s+and\s+half\b').hasMatch(normalized)) {
+      return 90;
+    }
+
+    if (RegExp(r'\bhalf\s+an?\s+hour\b').hasMatch(normalized) ||
+        RegExp(r'\bhalf\s+hour\b').hasMatch(normalized)) {
       return 30;
     }
 
-    if (RegExp(r'\b(?:an?|one)\s+hour\b').hasMatch(text)) {
-      return 60;
+    // Combined hour expressions.
+    if (RegExp(r'\bhalf\s+an?\s+hour\b').hasMatch(normalized) ||
+        RegExp(r'\bhalf\s+hour\b').hasMatch(normalized)) {
+      return 30;
     }
 
-    
-const numberWords = <String, int>{
-  'one': 1,
-  'two': 2,
-  'three': 3,
-  'four': 4,
-  'five': 5,
-  'six': 6,
-  'seven': 7,
-  'eight': 8,
-  'nine': 9,
-  'ten': 10,
-  'eleven': 11,
-  'twelve': 12,
-  'thirteen': 13,
-  'fourteen': 14,
-  'fifteen': 15,
-  'sixteen': 16,
-  'seventeen': 17,
-  'eighteen': 18,
-  'nineteen': 19,
-  'twenty': 20,
-  'thirty': 30,
-  'forty': 40,
-  'fifty': 50,
-  'sixty': 60,
-  'seventy': 70,
-  'eighty': 80,
-  'ninety': 90,
-};
-
-
-    
-final wordMatch = RegExp(
-  r'\b([a-z]+)(?:-([a-z]+))?\s+(minutes?|mins?|hours?|hrs?)\b',
-).firstMatch(text);
-
-if (wordMatch != null) {
-  final firstWord = wordMatch.group(1)!;
-  final secondWord = wordMatch.group(2);
-  final firstAmount = numberWords[firstWord];
-
-  int? amount = firstAmount;
-
-  if (secondWord != null && firstAmount != null) {
-    final secondAmount = numberWords[secondWord];
-
-    if (firstAmount >= 20 &&
-        firstAmount % 10 == 0 &&
-        secondAmount != null &&
-        secondAmount >= 1 &&
-        secondAmount <= 9) {
-      amount = firstAmount + secondAmount;
-    } else {
-      amount = null;
-    }
-  }
-
-  if (amount != null && amount > 0) {
-    final unit = wordMatch.group(3)!;
-
-    if (unit.startsWith('hour') || unit.startsWith('hr')) {
-      return amount * 60;
+    if (RegExp(r'\ban?\s+hour\s+and\s+a\s+half\b').hasMatch(normalized) ||
+        RegExp(r'\ban?\s+hour\s+and\s+half\b').hasMatch(normalized)) {
+      return 90;
     }
 
-    return amount;
-  }
-}
+    const numberWords = <String, int>{
+      'a': 1,
+      'an': 1,
+      'one': 1,
+      'two': 2,
+      'three': 3,
+      'four': 4,
+      'five': 5,
+      'six': 6,
+      'seven': 7,
+      'eight': 8,
+      'nine': 9,
+      'ten': 10,
+      'eleven': 11,
+      'twelve': 12,
+      'thirteen': 13,
+      'fourteen': 14,
+      'fifteen': 15,
+      'sixteen': 16,
+      'seventeen': 17,
+      'eighteen': 18,
+      'nineteen': 19,
+      'twenty': 20,
+      'thirty': 30,
+      'forty': 40,
+      'fifty': 50,
+      'sixty': 60,
+      'seventy': 70,
+      'eighty': 80,
+      'ninety': 90,
+    };
 
+    int? parseNumberWords(String words) {
+      final parts = words.split('-');
+      if (parts.length == 1) {
+        return numberWords[parts.first];
+      }
 
-    final match = RegExp(r'(\d+)\s*(minutes?|mins?|hours?|hrs?)\b')
-        .firstMatch(text);
+      if (parts.length == 2) {
+        final tens = numberWords[parts[0]];
+        final units = numberWords[parts[1]];
 
-    if (match == null) return null;
+        if (tens != null &&
+            tens >= 20 &&
+            tens % 10 == 0 &&
+            units != null &&
+            units >= 1 &&
+            units <= 9) {
+          return tens + units;
+        }
+      }
 
-    final amount = int.tryParse(match.group(1)!);
+      return null;
+    }
+
+    final combined = RegExp(
+      r'\b(an?|one|two|three|four|five|six|seven|eight|nine|ten|'
+      r'eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|'
+      r'eighteen|nineteen|twenty(?:-[a-z]+)?|thirty(?:-[a-z]+)?|'
+      r'forty(?:-[a-z]+)?|fifty(?:-[a-z]+)?|sixty(?:-[a-z]+)?|'
+      r'seventy(?:-[a-z]+)?|eighty(?:-[a-z]+)?|ninety(?:-[a-z]+)?)'
+      r'\s+hours?\s+and\s+'
+      r'([a-z]+(?:-[a-z]+)?)\s+minutes?\b',
+    ).firstMatch(normalized);
+
+    if (combined != null) {
+      final hourWord = combined.group(1)!.replaceFirst('a ', '');
+      final minuteWord = combined.group(2)!;
+
+      final hours = parseNumberWords(hourWord);
+      final minutes = parseNumberWords(minuteWord);
+
+      if (hours != null && minutes != null) {
+        return hours * 60 + minutes;
+      }
+    }
+
+    final wordMatch = RegExp(
+      r'\b([a-z]+(?:-[a-z]+)?)\s+(minutes?|mins?|hours?|hrs?)\b',
+    ).firstMatch(normalized);
+
+    if (wordMatch != null) {
+      final amount = parseNumberWords(wordMatch.group(1)!);
+      if (amount != null && amount > 0) {
+        final unit = wordMatch.group(2)!;
+        return unit.startsWith('hour') || unit.startsWith('hr')
+            ? amount * 60
+            : amount;
+      }
+    }
+
+    final digitMatch = RegExp(r'(\d+)\s*(minutes?|mins?|hours?|hrs?)\b')
+        .firstMatch(normalized);
+
+    if (digitMatch == null) return null;
+
+    final amount = int.tryParse(digitMatch.group(1)!);
     if (amount == null || amount <= 0) return null;
 
-    final unit = match.group(2)!;
-
-    if (unit.startsWith('hour') || unit.startsWith('hr')) {
-      return amount * 60;
-    }
-
-    return amount;
+    final unit = digitMatch.group(2)!;
+    return unit.startsWith('hour') || unit.startsWith('hr')
+        ? amount * 60
+        : amount;
   }
 
   String _recommendTaskForAvailableTime(int availableMinutes) {

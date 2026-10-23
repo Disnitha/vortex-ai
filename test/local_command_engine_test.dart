@@ -970,70 +970,152 @@ void main() {
       expect(reply, isNot(contains('Study Mathematics')));
       expect(reply, contains('15 minutes'));
     });
-    
-test('understands twenty-five minutes written as words', () async {
-  final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-twenty-five',
-      title: 'Quick ICT Review',
-      estimatedMinutes: 20,
-      priority: TaskPriority.medium,
-      createdAt: now,
-    ),
-  );
+    test('understands twenty-five minutes written as words', () async {
+      final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-twenty-five-too-long',
-      title: 'Physics Revision',
-      estimatedMinutes: 40,
-      priority: TaskPriority.high,
-      createdAt: now,
-    ),
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-twenty-five',
+          title: 'Quick ICT Review',
+          estimatedMinutes: 20,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
 
-  final reply = await engine.respondTo(
-    'I have twenty-five minutes available.',
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-twenty-five-too-long',
+          title: 'Physics Revision',
+          estimatedMinutes: 40,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
 
-  expect(reply, contains('Quick ICT Review'));
-  expect(reply, isNot(contains('Physics Revision')));
-  expect(reply, contains('25 minutes'));
-});
+      final reply = await engine.respondTo(
+        'I have twenty-five minutes available.',
+      );
 
-test('understands forty-five minutes written as words', () async {
-  final now = DateTime.now();
+      expect(reply, contains('Quick ICT Review'));
+      expect(reply, isNot(contains('Physics Revision')));
+      expect(reply, contains('25 minutes'));
+    });
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-forty-five',
-      title: 'Maths Practice',
-      estimatedMinutes: 40,
-      priority: TaskPriority.medium,
-      createdAt: now,
-    ),
-  );
+    test('understands forty-five minutes written as words', () async {
+      final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-forty-five-too-long',
-      title: 'Complete Physics Paper',
-      estimatedMinutes: 60,
-      priority: TaskPriority.high,
-      createdAt: now,
-    ),
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-forty-five',
+          title: 'Maths Practice',
+          estimatedMinutes: 40,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
 
-  final reply = await engine.respondTo(
-    'I have forty-five minutes to spare.',
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-forty-five-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 60,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
 
-  expect(reply, contains('Maths Practice'));
-  expect(reply, isNot(contains('Complete Physics Paper')));
-  expect(reply, contains('45 minutes'));
-});
+      final reply = await engine.respondTo(
+        'I have forty-five minutes to spare.',
+      );
 
+      expect(reply, contains('Maths Practice'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+      expect(reply, contains('45 minutes'));
+    });
+
+    test('understands an hour and a half', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-and-half',
+          title: 'Complete ICT Assignment',
+          estimatedMinutes: 80,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-and-half-too-long',
+          title: 'Full Physics Paper',
+          estimatedMinutes: 100,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'I have an hour and a half available.',
+      );
+
+      expect(reply, contains('Complete ICT Assignment'));
+      expect(reply, isNot(contains('Full Physics Paper')));
+      expect(reply, contains('90 minutes'));
+    });
+
+    test('understands two hours available', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-two-hours',
+          title: 'Study Physics',
+          estimatedMinutes: 110,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('I have two hours available.');
+
+      expect(reply, contains('Study Physics'));
+      expect(reply, contains('120 minutes'));
+    });
+
+    test('understands an hour and twenty minutes', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-twenty',
+          title: 'Revise Mathematics',
+          estimatedMinutes: 75,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-hour-twenty-too-long',
+          title: 'Complete Full Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'I have an hour and twenty minutes.',
+      );
+
+      expect(reply, contains('Revise Mathematics'));
+      expect(reply, isNot(contains('Complete Full Paper')));
+      expect(reply, contains('80 minutes'));
+    });
   });
 }
