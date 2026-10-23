@@ -689,5 +689,64 @@ void main() {
       expect(reply, contains('Study Physics'));
       expect(reply, isNot(contains('Finished Mathematics')));
     });
+
+    test('recommends a pending task that fits the available time', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-short',
+          title: 'Review ICT Notes',
+          estimatedMinutes: 20,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('I have 30 minutes. What can I do?');
+
+      expect(reply, contains('Review ICT Notes'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+    });
+
+    test('does not recommend completed tasks for available time', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-completed',
+          title: 'Finished ICT Revision',
+          estimatedMinutes: 15,
+          priority: TaskPriority.urgent,
+          status: TaskStatus.completed,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-pending',
+          title: 'Practice Mathematics',
+          estimatedMinutes: 25,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('I have 30 minutes. What can I do?');
+
+      expect(reply, contains('Practice Mathematics'));
+      expect(reply, isNot(contains('Finished ICT Revision')));
+    });
   });
 }

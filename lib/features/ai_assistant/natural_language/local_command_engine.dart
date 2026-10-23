@@ -41,6 +41,13 @@ class LocalCommandEngine {
       return _listPendingTasks();
     }
 
+    final availableMinutes = _extractAvailableMinutes(normalized);
+
+    if (availableMinutes != null &&
+        _asksForAvailableTimeRecommendation(normalized)) {
+      return _recommendTaskForAvailableTime(availableMinutes);
+    }
+
     final startMatch = RegExp(
       r'^(?:please\s+)?(?:start|begin)\s+(.+?)[.!]?$',
       caseSensitive: false,
@@ -250,6 +257,57 @@ class LocalCommandEngine {
         text.contains('highest priority') ||
         text.contains('most important task') ||
         text.contains('which task is most important');
+  }
+
+  bool _asksForAvailableTimeRecommendation(String text) {
+    return text.contains('what can i do') ||
+        text.contains('what should i do') ||
+        text.contains('find a task') ||
+        text.contains('recommend a task') ||
+        text.contains('what can i study') ||
+        text.contains('what can i work on') ||
+        text.contains('task i can finish');
+  }
+
+  int? _extractAvailableMinutes(String text) {
+    final match = RegExp(r'(\d+)\s*(minutes?|mins?|hours?|hrs?)\b')
+        .firstMatch(text);
+
+    if (match == null) return null;
+
+    final amount = int.tryParse(match.group(1)!);
+    if (amount == null || amount <= 0) return null;
+
+    final unit = match.group(2)!;
+
+    if (unit.startsWith('hour') || unit.startsWith('hr')) {
+      return amount * 60;
+    }
+
+    return amount;
+  }
+
+  String _recommendTaskForAvailableTime(int availableMinutes) {
+    final tasks =
+        _taskRepository.tasks
+            .where(
+              (task) =>
+                  task.status == TaskStatus.pending &&
+                  task.estimatedMinutes <= availableMinutes,
+            )
+            .toList()
+          ..sort(_compareTasks);
+
+    if (tasks.isEmpty) {
+      return 'You have no pending tasks estimated to fit within '
+          '$availableMinutes minutes.';
+    }
+
+    final task = tasks.first;
+
+    return 'With $availableMinutes minutes available, I recommend '
+        '"${task.title}". It has ${task.priority.name} priority and '
+        'should take about ${task.estimatedMinutes} minutes.';
   }
 
   bool _asksAboutUpcomingDeadlines(String text) {
