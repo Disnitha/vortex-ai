@@ -82,6 +82,10 @@ class LocalCommandEngine {
         RegExp(
           r'^(?:please\s+)?(?:complete|finish)\s+(.+?)[.!]?$',
           caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r"^(?:i(?:'ve| have)?\s+)?(?:finished|completed)\s+(?:my\s+)?(.+?)[.!]?$",
+          caseSensitive: false,
         ).firstMatch(text);
 
     if (completeMatch != null) {
