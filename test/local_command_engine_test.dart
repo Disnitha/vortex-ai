@@ -850,5 +850,65 @@ void main() {
       expect(reply, contains('Study Mathematics'));
       expect(reply, contains('60 minutes'));
     });
+
+    test('understands minutes available phrasing', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-available-fit',
+          title: 'Review ICT Notes',
+          estimatedMinutes: 40,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-available-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 60,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('I have 45 minutes available.');
+
+      expect(reply, contains('Review ICT Notes'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+      expect(reply, contains('45 minutes'));
+    });
+
+    test('understands what can I finish in a time limit', () async {
+      final now = DateTime.now();
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-finish-fit',
+          title: 'Practice Mathematics',
+          estimatedMinutes: 25,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'time-test-finish-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
+
+      final reply = await engine.respondTo('What can I finish in 30 minutes?');
+
+      expect(reply, contains('Practice Mathematics'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+      expect(reply, contains('30 minutes'));
+    });
   });
 }

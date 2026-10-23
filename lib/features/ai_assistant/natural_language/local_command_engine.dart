@@ -267,7 +267,9 @@ class LocalCommandEngine {
         text.contains('what can i study') ||
         text.contains('what can i work on') ||
         text.contains('task i can finish') ||
-        text.contains('to spare');
+        text.contains('to spare') ||
+        text.contains('minutes available') ||
+        text.contains('what can i finish in');
   }
 
   int? _extractAvailableMinutes(String text) {
