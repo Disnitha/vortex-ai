@@ -282,48 +282,75 @@ class LocalCommandEngine {
       return 60;
     }
 
-    const numberWords = <String, int>{
-      'one': 1,
-      'two': 2,
-      'three': 3,
-      'four': 4,
-      'five': 5,
-      'six': 6,
-      'seven': 7,
-      'eight': 8,
-      'nine': 9,
-      'ten': 10,
-      'eleven': 11,
-      'twelve': 12,
-      'thirteen': 13,
-      'fourteen': 14,
-      'fifteen': 15,
-      'sixteen': 16,
-      'seventeen': 17,
-      'eighteen': 18,
-      'nineteen': 19,
-      'twenty': 20,
-      'thirty': 30,
-      'forty': 40,
-      'fifty': 50,
-      'sixty': 60,
-    };
+    
+const numberWords = <String, int>{
+  'one': 1,
+  'two': 2,
+  'three': 3,
+  'four': 4,
+  'five': 5,
+  'six': 6,
+  'seven': 7,
+  'eight': 8,
+  'nine': 9,
+  'ten': 10,
+  'eleven': 11,
+  'twelve': 12,
+  'thirteen': 13,
+  'fourteen': 14,
+  'fifteen': 15,
+  'sixteen': 16,
+  'seventeen': 17,
+  'eighteen': 18,
+  'nineteen': 19,
+  'twenty': 20,
+  'thirty': 30,
+  'forty': 40,
+  'fifty': 50,
+  'sixty': 60,
+  'seventy': 70,
+  'eighty': 80,
+  'ninety': 90,
+};
 
-    final wordMatch = RegExp(r'\b([a-z]+)\s+(minutes?|mins?|hours?|hrs?)\b')
-        .firstMatch(text);
 
-    if (wordMatch != null) {
-      final amount = numberWords[wordMatch.group(1)];
-      if (amount != null && amount > 0) {
-        final unit = wordMatch.group(2)!;
+    
+final wordMatch = RegExp(
+  r'\b([a-z]+)(?:-([a-z]+))?\s+(minutes?|mins?|hours?|hrs?)\b',
+).firstMatch(text);
 
-        if (unit.startsWith('hour') || unit.startsWith('hr')) {
-          return amount * 60;
-        }
+if (wordMatch != null) {
+  final firstWord = wordMatch.group(1)!;
+  final secondWord = wordMatch.group(2);
+  final firstAmount = numberWords[firstWord];
 
-        return amount;
-      }
+  int? amount = firstAmount;
+
+  if (secondWord != null && firstAmount != null) {
+    final secondAmount = numberWords[secondWord];
+
+    if (firstAmount >= 20 &&
+        firstAmount % 10 == 0 &&
+        secondAmount != null &&
+        secondAmount >= 1 &&
+        secondAmount <= 9) {
+      amount = firstAmount + secondAmount;
+    } else {
+      amount = null;
     }
+  }
+
+  if (amount != null && amount > 0) {
+    final unit = wordMatch.group(3)!;
+
+    if (unit.startsWith('hour') || unit.startsWith('hr')) {
+      return amount * 60;
+    }
+
+    return amount;
+  }
+}
+
 
     final match = RegExp(r'(\d+)\s*(minutes?|mins?|hours?|hrs?)\b')
         .firstMatch(text);
