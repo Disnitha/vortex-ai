@@ -1458,5 +1458,47 @@ void main() {
       expect(physicsTask.status, TaskStatus.inProgress);
       expect(chemistryTask.status, TaskStatus.pending);
     });
+
+    test(
+      'handles a new command while start clarification is pending',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'start-physics',
+            title: 'Study Physics',
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'start-chemistry',
+            title: 'Study Chemistry',
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        );
+
+        final clarification = await engine.respondTo('Start Study');
+
+        expect(clarification, contains('Study Physics'));
+        expect(clarification, contains('Study Chemistry'));
+
+        final response = await engine.respondTo('Show my pending tasks');
+
+        expect(response, contains('Study Physics'));
+        expect(response, contains('Study Chemistry'));
+        expect(response.toLowerCase(), contains('pending'));
+
+        final physicsTask = repository.tasks.firstWhere(
+          (task) => task.id == 'start-physics',
+        );
+        final chemistryTask = repository.tasks.firstWhere(
+          (task) => task.id == 'start-chemistry',
+        );
+
+        expect(physicsTask.status, TaskStatus.pending);
+        expect(chemistryTask.status, TaskStatus.pending);
+      },
+    );
   });
 }
