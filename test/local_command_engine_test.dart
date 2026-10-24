@@ -1381,5 +1381,41 @@ void main() {
         expect(assignmentTask.status, TaskStatus.pending);
       },
     );
+
+    test('handles a new command while task clarification is pending', () async {
+      await repository.addTask(
+        Task(
+          id: 'maths-study',
+          title: 'Study Maths',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'maths-assignment',
+          title: 'Maths Assignment',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      await engine.respondTo('I finished Maths');
+
+      final response = await engine.respondTo('Show my pending tasks');
+
+      expect(response, contains('Study Maths'));
+      expect(response, contains('Maths Assignment'));
+      expect(response.toLowerCase(), contains('pending'));
+
+      final studyTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-study',
+      );
+      final assignmentTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-assignment',
+      );
+
+      expect(studyTask.status, TaskStatus.pending);
+      expect(assignmentTask.status, TaskStatus.pending);
+    });
   });
 }
