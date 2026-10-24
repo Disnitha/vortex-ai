@@ -20,6 +20,15 @@ class LocalCommandEngine {
     // Resolve a task selection from a previous completion clarification.
     final pendingIds = _pendingCompletionChoiceIds;
 
+    if (pendingIds != null &&
+        RegExp(
+          r'^(?:please\s+)?(?:cancel|never mind|nevermind|forget it|stop)[.! ]*$',
+          caseSensitive: false,
+        ).hasMatch(text.trim())) {
+      _pendingCompletionChoiceIds = null;
+      return 'No problem! I have cancelled that selection. No tasks were changed.';
+    }
+
     if (pendingIds != null) {
       final selection = normalized
           .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')

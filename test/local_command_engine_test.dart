@@ -1341,5 +1341,45 @@ void main() {
       expect(studyTask.status, TaskStatus.pending);
       expect(assignmentTask.status, TaskStatus.completed);
     });
+
+    test(
+      'cancels task completion clarification without changing tasks',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'maths-study',
+            title: 'Study Maths',
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'maths-assignment',
+            title: 'Maths Assignment',
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        final firstResponse = await engine.respondTo('I finished Maths');
+
+        expect(firstResponse, contains('Study Maths'));
+        expect(firstResponse, contains('Maths Assignment'));
+
+        final cancelResponse = await engine.respondTo('never mind');
+
+        expect(cancelResponse.toLowerCase(), contains('cancel'));
+
+        final studyTask = repository.tasks.firstWhere(
+          (task) => task.id == 'maths-study',
+        );
+        final assignmentTask = repository.tasks.firstWhere(
+          (task) => task.id == 'maths-assignment',
+        );
+
+        expect(studyTask.status, TaskStatus.pending);
+        expect(assignmentTask.status, TaskStatus.pending);
+      },
+    );
   });
 }
