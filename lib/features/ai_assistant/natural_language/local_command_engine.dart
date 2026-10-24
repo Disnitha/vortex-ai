@@ -231,7 +231,10 @@ class LocalCommandEngine {
       r'my to-do list|my todo list|what tasks do i have|'
       r'what are my tasks|show me my tasks|'
       r'what do i need to do|organize my tasks|'
-      r'organise my tasks)\b',
+      r'organise my tasks|what.s on my plate|'
+      r'whats on my plate|what needs doing|'
+      r'im swamped today|i am swamped today|'
+      r'show me what i still need to do)\b',
     ).hasMatch(text);
   }
 

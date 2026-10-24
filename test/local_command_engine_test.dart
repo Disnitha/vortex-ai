@@ -1117,69 +1117,83 @@ void main() {
       expect(reply, isNot(contains('Complete Full Paper')));
       expect(reply, contains('80 minutes'));
     });
-    
-test('understands available time before class', () async {
-  final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-before-class',
-      title: 'Quick ICT Review',
-      estimatedMinutes: 30,
-      priority: TaskPriority.medium,
-      createdAt: now,
-    ),
-  );
+    test('understands available time before class', () async {
+      final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-before-class-too-long',
-      title: 'Complete Physics Paper',
-      estimatedMinutes: 90,
-      priority: TaskPriority.high,
-      createdAt: now,
-    ),
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-before-class',
+          title: 'Quick ICT Review',
+          estimatedMinutes: 30,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
 
-  final reply = await engine.respondTo(
-    "I've got 90 minutes before class. What can I do?",
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-before-class-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
 
-  expect(reply, contains('Quick ICT Review'));
-  expect(reply, isNot(contains('Complete Physics Paper')));
-  expect(reply, contains('90 minutes'));
-});
+      final reply = await engine.respondTo(
+        "I've got 90 minutes before class. What can I do?",
+      );
 
-test('understands a request for something quick to work on', () async {
-  final now = DateTime.now();
+      expect(reply, contains('Quick ICT Review'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+      expect(reply, contains('90 minutes'));
+    });
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-quick-task',
-      title: 'Quick Mathematics Review',
-      estimatedMinutes: 15,
-      priority: TaskPriority.medium,
-      createdAt: now,
-    ),
-  );
+    test('understands a request for something quick to work on', () async {
+      final now = DateTime.now();
 
-  await repository.addTask(
-    Task(
-      id: 'time-test-quick-task-too-long',
-      title: 'Complete Physics Paper',
-      estimatedMinutes: 90,
-      priority: TaskPriority.high,
-      createdAt: now,
-    ),
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-quick-task',
+          title: 'Quick Mathematics Review',
+          estimatedMinutes: 15,
+          priority: TaskPriority.medium,
+          createdAt: now,
+        ),
+      );
 
-  final reply = await engine.respondTo(
-    'I need something quick to work on.',
-  );
+      await repository.addTask(
+        Task(
+          id: 'time-test-quick-task-too-long',
+          title: 'Complete Physics Paper',
+          estimatedMinutes: 90,
+          priority: TaskPriority.high,
+          createdAt: now,
+        ),
+      );
 
-  expect(reply, contains('Quick Mathematics Review'));
-  expect(reply, isNot(contains('Complete Physics Paper')));
-});
+      final reply = await engine.respondTo(
+        'I need something quick to work on.',
+      );
 
+      expect(reply, contains('Quick Mathematics Review'));
+      expect(reply, isNot(contains('Complete Physics Paper')));
+    });
+
+    test('understands natural requests to see outstanding tasks', () async {
+      await repository.addTask(
+        Task(
+          id: 'natural-language-task',
+          title: 'Review Physics',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final response = await engine.respondTo("What's on my plate?");
+
+      expect(response, contains('outstanding tasks'));
+      expect(response, contains('Review Physics'));
+    });
   });
 }
