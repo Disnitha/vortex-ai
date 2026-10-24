@@ -1209,5 +1209,25 @@ void main() {
 
       expect(response, contains('Finish ICT Assignment'));
     });
+
+    test('understands informal task completion requests', () async {
+      await repository.addTask(
+        Task(
+          id: 'informal-completion-task',
+          title: 'Study Physics',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final response = await engine.respondTo('I finished Physics');
+
+      expect(response, contains('Study Physics'));
+
+      final task = repository.tasks.firstWhere(
+        (task) => task.id == 'informal-completion-task',
+      );
+
+      expect(task.status, TaskStatus.completed);
+    });
   });
 }
