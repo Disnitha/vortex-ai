@@ -1553,47 +1553,96 @@ void main() {
         expect(physicsTask.status, TaskStatus.inProgress);
       },
     );
-    
-test('clears completion clarification after starting another task', () async {
-  await repository.addTask(
-    Task(
-      id: 'maths-study',
-      title: 'Study Maths',
-      createdAt: DateTime(2026, 1, 1),
-    ),
-  );
-  await repository.addTask(
-    Task(
-      id: 'maths-assignment',
-      title: 'Maths Assignment',
-      createdAt: DateTime(2026, 1, 2),
-    ),
-  );
-  await repository.addTask(
-    Task(
-      id: 'physics-study',
-      title: 'Study Physics',
-      createdAt: DateTime(2026, 1, 3),
-    ),
-  );
 
-  await engine.respondTo('I finished Maths');
+    test(
+      'clears completion clarification after starting another task',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'maths-study',
+            title: 'Study Maths',
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        );
+        await repository.addTask(
+          Task(
+            id: 'maths-assignment',
+            title: 'Maths Assignment',
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        );
+        await repository.addTask(
+          Task(
+            id: 'physics-study',
+            title: 'Study Physics',
+            createdAt: DateTime(2026, 1, 3),
+          ),
+        );
 
-  await engine.respondTo('Start Study Physics');
+        await engine.respondTo('I finished Maths');
 
-  final response = await engine.respondTo('The assignment');
+        await engine.respondTo('Start Study Physics');
 
-  final mathsAssignment = repository.tasks.firstWhere(
-    (task) => task.id == 'maths-assignment',
-  );
-  final physicsTask = repository.tasks.firstWhere(
-    (task) => task.id == 'physics-study',
-  );
+        final response = await engine.respondTo('The assignment');
 
-  expect(mathsAssignment.status, TaskStatus.pending);
-  expect(physicsTask.status, TaskStatus.inProgress);
-  expect(response, isNotEmpty);
-});
+        final mathsAssignment = repository.tasks.firstWhere(
+          (task) => task.id == 'maths-assignment',
+        );
+        final physicsTask = repository.tasks.firstWhere(
+          (task) => task.id == 'physics-study',
+        );
 
+        expect(mathsAssignment.status, TaskStatus.pending);
+        expect(physicsTask.status, TaskStatus.inProgress);
+        expect(response, isNotEmpty);
+      },
+    );
+
+    test('handles completion while start clarification is pending', () async {
+      await repository.addTask(
+        Task(
+          id: 'maths-study',
+          title: 'Study Maths',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'maths-assignment',
+          title: 'Maths Assignment',
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+      await repository.addTask(
+        Task(
+          id: 'physics-study',
+          title: 'Study Physics',
+          createdAt: DateTime(2026, 1, 3),
+        ),
+      );
+
+      final clarification = await engine.respondTo('Start Maths');
+
+      expect(clarification, contains('Study Maths'));
+      expect(clarification, contains('Maths Assignment'));
+
+      final response = await engine.respondTo('Complete Study Maths');
+
+      expect(response, contains('completed'));
+
+      final mathsTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-study',
+      );
+      final assignmentTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-assignment',
+      );
+      final physicsTask = repository.tasks.firstWhere(
+        (task) => task.id == 'physics-study',
+      );
+
+      expect(mathsTask.status, TaskStatus.completed);
+      expect(assignmentTask.status, TaskStatus.pending);
+      expect(physicsTask.status, TaskStatus.pending);
+    });
   });
 }
