@@ -1229,5 +1229,41 @@ void main() {
 
       expect(task.status, TaskStatus.completed);
     });
+
+    test(
+      'asks for clarification when informal completion is ambiguous',
+      () async {
+        await repository.addTask(
+          Task(
+            id: 'maths-study',
+            title: 'Study Maths',
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'maths-assignment',
+            title: 'Maths Assignment',
+            createdAt: DateTime.now(),
+          ),
+        );
+
+        final response = await engine.respondTo('I finished Maths');
+
+        expect(response, contains('Study Maths'));
+        expect(response, contains('Maths Assignment'));
+
+        final studyTask = repository.tasks.firstWhere(
+          (task) => task.id == 'maths-study',
+        );
+        final assignmentTask = repository.tasks.firstWhere(
+          (task) => task.id == 'maths-assignment',
+        );
+
+        expect(studyTask.status, TaskStatus.pending);
+        expect(assignmentTask.status, TaskStatus.pending);
+      },
+    );
   });
 }

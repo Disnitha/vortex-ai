@@ -613,6 +613,27 @@ class LocalCommandEngine {
     final task = _findTask(title);
 
     if (task == null) {
+      final query = title.toLowerCase().trim();
+      final matches = _taskRepository.tasks
+          .where((task) => task.title.toLowerCase().contains(query))
+          .toList();
+
+      if (matches.length > 1) {
+        final uniqueTitles = matches
+            .map((task) => task.title.toLowerCase().trim())
+            .toSet();
+
+        if (uniqueTitles.length == 1) {
+          return 'I could not find a task named "$title" or identify one '
+              'unique match. Check the title and try again.';
+        }
+
+        final taskNames = matches.map((task) => '- ${task.title}').join('\n');
+
+        return 'I found multiple matching tasks. Which one did you '
+            'finish?\n\n$taskNames';
+      }
+
       return 'I could not find a task named "$title" or identify one '
           'unique match. Check the title and try again.';
     }
@@ -627,9 +648,11 @@ class LocalCommandEngine {
   }
 
   Task? _findPartialMatch(List<Task> tasks, String query) {
-    final matches = tasks.where(
-      (task) => task.title.toLowerCase().contains(query),
-    );
+    final normalizedQuery = query.toLowerCase().trim();
+
+    final matches = tasks
+        .where((task) => task.title.toLowerCase().contains(normalizedQuery))
+        .toList();
 
     // Avoid updating the wrong task when multiple titles match.
     return matches.length == 1 ? matches.first : null;
