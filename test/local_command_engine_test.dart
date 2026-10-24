@@ -1265,5 +1265,43 @@ void main() {
         expect(assignmentTask.status, TaskStatus.pending);
       },
     );
+
+    test('completes the selected task after clarification', () async {
+      await repository.addTask(
+        Task(
+          id: 'maths-study',
+          title: 'Study Maths',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'maths-assignment',
+          title: 'Maths Assignment',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final firstResponse = await engine.respondTo('I finished Maths');
+
+      expect(firstResponse, contains('Study Maths'));
+      expect(firstResponse, contains('Maths Assignment'));
+
+      final secondResponse = await engine.respondTo('The assignment');
+
+      expect(secondResponse, contains('Maths Assignment'));
+      expect(secondResponse, contains('marked as completed'));
+
+      final studyTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-study',
+      );
+      final assignmentTask = repository.tasks.firstWhere(
+        (task) => task.id == 'maths-assignment',
+      );
+
+      expect(studyTask.status, TaskStatus.pending);
+      expect(assignmentTask.status, TaskStatus.completed);
+    });
   });
 }

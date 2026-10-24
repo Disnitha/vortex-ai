@@ -6,6 +6,7 @@ class LocalCommandEngine {
     : _taskRepository = taskRepository ?? TaskRepository.instance;
 
   final TaskRepository _taskRepository;
+  List<String>? _pendingCompletionChoiceIds;
 
   Future<String> respondTo(String input) async {
     final text = input.trim();
@@ -15,6 +16,36 @@ class LocalCommandEngine {
     }
 
     final normalized = text.toLowerCase();
+
+    // Resolve a task selection from a previous completion clarification.
+    final pendingIds = _pendingCompletionChoiceIds;
+
+    if (pendingIds != null) {
+      final selection = normalized
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      final cleanedSelection = selection.replaceFirst(
+        RegExp(r'^(the|my)\s+'),
+        '',
+      );
+
+      final matchingTasks = _taskRepository.tasks.where((task) {
+        if (!pendingIds.contains(task.id)) return false;
+
+        final title = task.title.toLowerCase().trim();
+
+        return title == selection ||
+            title == cleanedSelection ||
+            title.contains(cleanedSelection);
+      }).toList();
+
+      if (matchingTasks.length == 1 && cleanedSelection.isNotEmpty) {
+        _pendingCompletionChoiceIds = null;
+        return _completeTask(matchingTasks.first.title);
+      }
+    }
 
     if (_isGreeting(normalized)) {
       return 'Hey! I am Vortex AI. I can manage your saved tasks locally. '
@@ -627,6 +658,8 @@ class LocalCommandEngine {
           return 'I could not find a task named "$title" or identify one '
               'unique match. Check the title and try again.';
         }
+
+        _pendingCompletionChoiceIds = matches.map((task) => task.id).toList();
 
         final taskNames = matches.map((task) => '- ${task.title}').join('\n');
 
