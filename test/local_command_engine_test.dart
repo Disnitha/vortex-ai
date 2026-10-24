@@ -1553,5 +1553,47 @@ void main() {
         expect(physicsTask.status, TaskStatus.inProgress);
       },
     );
+    
+test('clears completion clarification after starting another task', () async {
+  await repository.addTask(
+    Task(
+      id: 'maths-study',
+      title: 'Study Maths',
+      createdAt: DateTime(2026, 1, 1),
+    ),
+  );
+  await repository.addTask(
+    Task(
+      id: 'maths-assignment',
+      title: 'Maths Assignment',
+      createdAt: DateTime(2026, 1, 2),
+    ),
+  );
+  await repository.addTask(
+    Task(
+      id: 'physics-study',
+      title: 'Study Physics',
+      createdAt: DateTime(2026, 1, 3),
+    ),
+  );
+
+  await engine.respondTo('I finished Maths');
+
+  await engine.respondTo('Start Study Physics');
+
+  final response = await engine.respondTo('The assignment');
+
+  final mathsAssignment = repository.tasks.firstWhere(
+    (task) => task.id == 'maths-assignment',
+  );
+  final physicsTask = repository.tasks.firstWhere(
+    (task) => task.id == 'physics-study',
+  );
+
+  expect(mathsAssignment.status, TaskStatus.pending);
+  expect(physicsTask.status, TaskStatus.inProgress);
+  expect(response, isNotEmpty);
+});
+
   });
 }

@@ -256,6 +256,7 @@ class LocalCommandEngine {
     ).firstMatch(text);
 
     if (startMatch != null) {
+      _clearPendingTaskSelections();
       return _startTask(startMatch.group(1)!.trim());
     }
 
@@ -265,6 +266,7 @@ class LocalCommandEngine {
     ).firstMatch(text);
 
     if (reopenMatch != null) {
+      _clearPendingTaskSelections();
       return _reopenTask(reopenMatch.group(1)!.trim());
     }
 
@@ -306,6 +308,7 @@ class LocalCommandEngine {
         ).firstMatch(text);
 
     if (completeMatch != null) {
+      _clearPendingTaskSelections();
       return _completeTask(completeMatch.group(1)!.trim());
     }
 
@@ -411,6 +414,11 @@ class LocalCommandEngine {
     return 'I am using Vortex AI’s free local command engine, not a '
         'connected generative AI model yet. Try “help” to see the commands '
         'I currently understand.';
+  }
+
+  void _clearPendingTaskSelections() {
+    _pendingCompletionChoiceIds = null;
+    _pendingStartChoiceIds = null;
   }
 
   bool _isGreeting(String text) {
