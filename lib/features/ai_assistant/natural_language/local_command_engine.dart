@@ -26,6 +26,36 @@ class LocalCommandEngine {
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
 
+      // Support selecting a task by its position in the list.
+      final ordinalMatch = RegExp(
+        r'^(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|number\s+[1-5]|[1-5])(?:\s+one)?$',
+      ).firstMatch(selection);
+
+      if (ordinalMatch != null) {
+        final ordinal = ordinalMatch.group(1)!;
+        final number = switch (ordinal) {
+          'first' || '1st' || 'number 1' || '1' => 1,
+          'second' || '2nd' || 'number 2' || '2' => 2,
+          'third' || '3rd' || 'number 3' || '3' => 3,
+          'fourth' || '4th' || 'number 4' || '4' => 4,
+          'fifth' || '5th' || 'number 5' || '5' => 5,
+          _ => 0,
+        };
+
+        if (number >= 1 && number <= pendingIds.length) {
+          final selectedId = pendingIds[number - 1];
+
+          final selectedTasks = _taskRepository.tasks
+              .where((task) => task.id == selectedId)
+              .toList();
+
+          if (selectedTasks.length == 1) {
+            _pendingCompletionChoiceIds = null;
+            return _completeTask(selectedTasks.first.title);
+          }
+        }
+      }
+
       final cleanedSelection = selection.replaceFirst(
         RegExp(r'^(the|my)\s+'),
         '',
