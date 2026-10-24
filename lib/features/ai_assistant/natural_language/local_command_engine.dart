@@ -7,6 +7,7 @@ class LocalCommandEngine {
 
   final TaskRepository _taskRepository;
   List<String>? _pendingCompletionChoiceIds;
+  List<String>? _pendingStartChoiceIds;
 
   Future<String> respondTo(String input) async {
     final text = input.trim();
@@ -18,7 +19,19 @@ class LocalCommandEngine {
     final normalized = text.toLowerCase();
 
     // Resolve a task selection from a previous completion clarification.
+    // Resolve task selections from previous clarifications.
     final pendingIds = _pendingCompletionChoiceIds;
+    final pendingStartIds = _pendingStartChoiceIds;
+
+    if ((pendingIds != null || pendingStartIds != null) &&
+        RegExp(
+          r'^(?:please\s+)?(?:cancel|never mind|nevermind|forget it|stop)[.! ]*$',
+          caseSensitive: false,
+        ).hasMatch(text.trim())) {
+      _pendingCompletionChoiceIds = null;
+      _pendingStartChoiceIds = null;
+      return 'No problem! I have cancelled that selection. No tasks were changed.';
+    }
 
     if (pendingIds != null &&
         RegExp(
@@ -83,6 +96,118 @@ class LocalCommandEngine {
       if (matchingTasks.length == 1 && cleanedSelection.isNotEmpty) {
         _pendingCompletionChoiceIds = null;
         return _completeTask(matchingTasks.first.title);
+      }
+    }
+
+    if (pendingStartIds != null) {
+      final selection = normalized
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      final ordinalMatch = RegExp(
+        r'^(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|number\s+[1-5]|[1-5])(?:\s+one)?$',
+      ).firstMatch(selection);
+
+      if (ordinalMatch != null) {
+        final ordinal = ordinalMatch.group(1)!;
+        final number = switch (ordinal) {
+          'first' || '1st' || 'number 1' || '1' => 1,
+          'second' || '2nd' || 'number 2' || '2' => 2,
+          'third' || '3rd' || 'number 3' || '3' => 3,
+          'fourth' || '4th' || 'number 4' || '4' => 4,
+          'fifth' || '5th' || 'number 5' || '5' => 5,
+          _ => 0,
+        };
+
+        if (number >= 1 && number <= pendingStartIds.length) {
+          final selectedId = pendingStartIds[number - 1];
+
+          final selectedTasks = _taskRepository.tasks
+              .where((task) => task.id == selectedId)
+              .toList();
+
+          if (selectedTasks.length == 1) {
+            _pendingStartChoiceIds = null;
+            return _startTask(selectedTasks.first.title);
+          }
+        }
+      }
+
+      final cleanedSelection = selection.replaceFirst(
+        RegExp(r'^(the|my)\s+'),
+        '',
+      );
+
+      final matchingTasks = _taskRepository.tasks.where((task) {
+        if (!pendingStartIds.contains(task.id)) return false;
+
+        final title = task.title.toLowerCase().trim();
+
+        return title == selection ||
+            title == cleanedSelection ||
+            title.contains(cleanedSelection);
+      }).toList();
+
+      if (matchingTasks.length == 1 && cleanedSelection.isNotEmpty) {
+        _pendingStartChoiceIds = null;
+        return _startTask(matchingTasks.first.title);
+      }
+    }
+
+    if (pendingStartIds != null) {
+      final selection = normalized
+          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+
+      final ordinalMatch = RegExp(
+        r'^(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|number\s+[1-5]|[1-5])(?:\s+one)?$',
+      ).firstMatch(selection);
+
+      if (ordinalMatch != null) {
+        final ordinal = ordinalMatch.group(1)!;
+        final number = switch (ordinal) {
+          'first' || '1st' || 'number 1' || '1' => 1,
+          'second' || '2nd' || 'number 2' || '2' => 2,
+          'third' || '3rd' || 'number 3' || '3' => 3,
+          'fourth' || '4th' || 'number 4' || '4' => 4,
+          'fifth' || '5th' || 'number 5' || '5' => 5,
+          _ => 0,
+        };
+
+        if (number >= 1 && number <= pendingStartIds.length) {
+          final selectedId = pendingStartIds[number - 1];
+
+          final selectedTasks = _taskRepository.tasks
+              .where((task) => task.id == selectedId)
+              .toList();
+
+          if (selectedTasks.length == 1) {
+            _pendingStartChoiceIds = null;
+            return _startTask(selectedTasks.first.title);
+          }
+        }
+      }
+
+      final cleanedSelection = selection.replaceFirst(
+        RegExp(r'^(the|my)\s+'),
+        '',
+      );
+
+      final matchingTasks = _taskRepository.tasks.where((task) {
+        if (!pendingStartIds.contains(task.id)) return false;
+
+        final title = task.title.toLowerCase().trim();
+
+        return title == selection ||
+            title == cleanedSelection ||
+            title.contains(cleanedSelection);
+      }).toList();
+
+      if (matchingTasks.length == 1 && cleanedSelection.isNotEmpty) {
+        _pendingStartChoiceIds = null;
+        return _startTask(matchingTasks.first.title);
       }
     }
 
@@ -791,6 +916,32 @@ class LocalCommandEngine {
     final task = _findTask(title);
 
     if (task == null) {
+      final query = title.toLowerCase().trim();
+
+      if (query.isNotEmpty) {
+        final matches = _taskRepository.tasks.where((task) {
+          final matchesTitle = task.title.toLowerCase().contains(query);
+          final canBeStarted =
+              task.status == TaskStatus.pending ||
+              task.status == TaskStatus.inProgress;
+
+          return matchesTitle && canBeStarted;
+        }).toList();
+
+        if (matches.length > 1) {
+          _pendingStartChoiceIds = matches.map((task) => task.id).toList();
+
+          final taskNames = matches
+              .asMap()
+              .entries
+              .map((entry) => '${entry.key + 1}. ${entry.value.title}')
+              .join('\n');
+
+          return 'I found multiple matching tasks. Which one would you '
+              'like to start?\n\n$taskNames';
+        }
+      }
+
       return 'I could not identify one matching task named "$title". '
           'Please check the title and try again.';
     }

@@ -213,7 +213,10 @@ void main() {
 
       final reply = await engine.respondTo('Start Study');
 
-      expect(reply, contains('could not identify one matching task'));
+      expect(reply, contains('Which one'));
+      expect(reply, contains('Study Physics'));
+      expect(reply, contains('Study Chemistry'));
+
       expect(
         repository.tasks.every((task) => task.status == TaskStatus.pending),
         isTrue,
@@ -1416,6 +1419,44 @@ void main() {
 
       expect(studyTask.status, TaskStatus.pending);
       expect(assignmentTask.status, TaskStatus.pending);
+    });
+
+    test('starts the selected task after clarification', () async {
+      await repository.addTask(
+        Task(
+          id: 'start-physics',
+          title: 'Study Physics',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'start-chemistry',
+          title: 'Study Chemistry',
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+
+      final firstResponse = await engine.respondTo('Start Study');
+
+      expect(firstResponse, contains('Study Physics'));
+      expect(firstResponse, contains('Study Chemistry'));
+
+      final secondResponse = await engine.respondTo('Physics');
+
+      expect(secondResponse, contains('Started'));
+      expect(secondResponse, contains('Study Physics'));
+
+      final physicsTask = repository.tasks.firstWhere(
+        (task) => task.id == 'start-physics',
+      );
+      final chemistryTask = repository.tasks.firstWhere(
+        (task) => task.id == 'start-chemistry',
+      );
+
+      expect(physicsTask.status, TaskStatus.inProgress);
+      expect(chemistryTask.status, TaskStatus.pending);
     });
   });
 }
