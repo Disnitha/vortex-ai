@@ -234,7 +234,9 @@ class LocalCommandEngine {
       r'organise my tasks|what.s on my plate|'
       r'whats on my plate|what needs doing|'
       r'im swamped today|i am swamped today|'
-      r'show me what i still need to do)\b',
+      r'show me what i still need to do)\b|'
+      r'what.s left on my list|'
+      r'whats left on my list',
     ).hasMatch(text);
   }
 

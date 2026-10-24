@@ -1195,5 +1195,19 @@ void main() {
       expect(response, contains('outstanding tasks'));
       expect(response, contains('Review Physics'));
     });
+
+    test('understands informal requests to see unfinished tasks', () async {
+      await repository.addTask(
+        Task(
+          id: 'unfinished-language-task',
+          title: 'Finish ICT Assignment',
+          createdAt: DateTime.now(),
+        ),
+      );
+
+      final response = await engine.respondTo("What's left on my list?");
+
+      expect(response, contains('Finish ICT Assignment'));
+    });
   });
 }
