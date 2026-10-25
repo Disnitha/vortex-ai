@@ -245,18 +245,67 @@ class LocalCommandEngine {
 
       // Extract "tomorrow" first, regardless of whether
       // a duration appears before it.
-      final tomorrowMatch = RegExp(
-        r'\s+tomorrow(?=\s|$)',
+
+      // Extract a specific calendar date or "tomorrow".
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      final dateMatch = RegExp(
+        r'\s+on\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})$',
         caseSensitive: false,
       ).firstMatch(title);
 
-      if (tomorrowMatch != null) {
-        final now = DateTime.now();
-        deadline = DateTime(now.year, now.month, now.day + 1);
+      if (dateMatch != null) {
+        const monthNames = [
+          'January',
+          'February',
+          'March',
+          'April',
+          'May',
+          'June',
+          'July',
+          'August',
+          'September',
+          'October',
+          'November',
+          'December',
+        ];
 
-        title = title
-            .replaceRange(tomorrowMatch.start, tomorrowMatch.end, '')
-            .trim();
+        final month =
+            monthNames.indexOf(
+              dateMatch.group(1)![0].toUpperCase() +
+                  dateMatch.group(1)!.substring(1).toLowerCase(),
+            ) +
+            1;
+        final day = int.parse(dateMatch.group(2)!);
+
+        var year = today.year;
+        var parsedDate = DateTime(year, month, day);
+
+        // Reject invalid dates such as February 30.
+        if (parsedDate.month != month || parsedDate.day != day) {
+          return 'That calendar date is invalid. Please check the month and day.';
+        }
+
+        if (parsedDate.isBefore(today)) {
+          year++;
+          parsedDate = DateTime(year, month, day);
+        }
+
+        deadline = parsedDate;
+        title = title.substring(0, dateMatch.start).trim();
+      } else {
+        final tomorrowMatch = RegExp(
+          r'\s+tomorrow(?=\s|$)',
+          caseSensitive: false,
+        ).firstMatch(title);
+
+        if (tomorrowMatch != null) {
+          deadline = DateTime(now.year, now.month, now.day + 1);
+          title = title
+              .replaceRange(tomorrowMatch.start, tomorrowMatch.end, '')
+              .trim();
+        }
       }
 
       // Then extract the duration from the remaining title.

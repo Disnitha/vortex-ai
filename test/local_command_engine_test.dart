@@ -1874,5 +1874,33 @@ void main() {
       expect(task.deadline!.month, tomorrow.month);
       expect(task.deadline!.day, tomorrow.day);
     });
+
+    test('creates a task with a specific calendar date', () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      var expectedDeadline = DateTime(today.year, 10, 30);
+
+      if (expectedDeadline.isBefore(today)) {
+        expectedDeadline = DateTime(today.year + 1, 10, 30);
+      }
+
+      final response = await engine.respondTo(
+        'Create a task called Finish ICT assignment on October 30',
+      );
+
+      expect(
+        repository.tasks.any(
+          (task) =>
+              task.title == 'Finish ICT assignment' &&
+              task.deadline == expectedDeadline,
+        ),
+        isTrue,
+        reason:
+            'The task should have the correct title and October 30 deadline.',
+      );
+
+      expect(response, contains('Task created and saved'));
+    });
   });
 }
