@@ -1742,5 +1742,15 @@ void main() {
         expect(physicsTask.status, TaskStatus.completed);
       },
     );
+
+    test('gives a helpful response to an unrecognized message', () async {
+      final response = await engine.respondTo(
+        'Tell me a joke about a purple elephant',
+      );
+
+      expect(response, isNotEmpty);
+      expect(response.toLowerCase(), contains('local command engine'));
+      expect(response.toLowerCase(), contains('help'));
+    });
   });
 }
