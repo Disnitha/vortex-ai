@@ -239,11 +239,27 @@ class LocalCommandEngine {
         ).firstMatch(text);
 
     if (createMatch != null) {
-      final title = createMatch.group(1)!.trim();
+      var title = createMatch.group(1)!.trim();
+      var estimatedMinutes = 30;
+
+      final durationMatch = RegExp(
+        r'\s+for\s+(\d+)\s+(minutes?|mins?|hours?|hrs?)$',
+        caseSensitive: false,
+      ).firstMatch(title);
+
+      if (durationMatch != null) {
+        final amount = int.parse(durationMatch.group(1)!);
+        final unit = durationMatch.group(2)!.toLowerCase();
+
+        estimatedMinutes = unit.startsWith('h') ? amount * 60 : amount;
+
+        title = title.substring(0, durationMatch.start).trim();
+      }
 
       if (title.isNotEmpty) {
         final normalizedTitle = title[0].toUpperCase() + title.substring(1);
-        return _createTask(normalizedTitle);
+
+        return _createTask(normalizedTitle, estimatedMinutes: estimatedMinutes);
       }
     }
 
@@ -738,7 +754,7 @@ class LocalCommandEngine {
     return 'You are currently working on:\n\n$taskList';
   }
 
-  Future<String> _createTask(String title) async {
+  Future<String> _createTask(String title, {int estimatedMinutes = 30}) async {
     final cleanTitle = title.replaceFirst(RegExp(r'[.!?]+$'), '').trim();
 
     if (cleanTitle.isEmpty) {
@@ -757,12 +773,14 @@ class LocalCommandEngine {
     final task = Task(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: cleanTitle,
+      estimatedMinutes: estimatedMinutes,
       createdAt: DateTime.now(),
     );
 
     await _taskRepository.addTask(task);
 
     return 'Task created and saved: "$cleanTitle". '
+        'Estimated duration: $estimatedMinutes minutes. '
         'It is now in your pending tasks.';
   }
 

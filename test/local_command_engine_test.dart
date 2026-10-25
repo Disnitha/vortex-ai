@@ -1791,5 +1791,33 @@ void main() {
       expect(reply, isNot(contains('Task created and saved')));
       expect(repository.tasks, isEmpty);
     });
+    test('creates a task with a requested duration', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Study Physics for 2 hours',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Study Physics');
+      expect(repository.tasks.single.estimatedMinutes, 120);
+    });
+    test('creates a task with a requested duration in minutes', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Read Physics for 45 minutes',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks.single.title, 'Read Physics');
+      expect(repository.tasks.single.estimatedMinutes, 45);
+    });
+    test('converts an abbreviated hour duration to minutes', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Study ICT for 2 hrs',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks.single.title, 'Study ICT');
+      expect(repository.tasks.single.estimatedMinutes, 120);
+    });
   });
 }
