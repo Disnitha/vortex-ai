@@ -155,62 +155,6 @@ class LocalCommandEngine {
       }
     }
 
-    if (pendingStartIds != null) {
-      final selection = normalized
-          .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-
-      final ordinalMatch = RegExp(
-        r'^(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th|number\s+[1-5]|[1-5])(?:\s+one)?$',
-      ).firstMatch(selection);
-
-      if (ordinalMatch != null) {
-        final ordinal = ordinalMatch.group(1)!;
-        final number = switch (ordinal) {
-          'first' || '1st' || 'number 1' || '1' => 1,
-          'second' || '2nd' || 'number 2' || '2' => 2,
-          'third' || '3rd' || 'number 3' || '3' => 3,
-          'fourth' || '4th' || 'number 4' || '4' => 4,
-          'fifth' || '5th' || 'number 5' || '5' => 5,
-          _ => 0,
-        };
-
-        if (number >= 1 && number <= pendingStartIds.length) {
-          final selectedId = pendingStartIds[number - 1];
-
-          final selectedTasks = _taskRepository.tasks
-              .where((task) => task.id == selectedId)
-              .toList();
-
-          if (selectedTasks.length == 1) {
-            _pendingStartChoiceIds = null;
-            return _startTask(selectedTasks.first.title);
-          }
-        }
-      }
-
-      final cleanedSelection = selection.replaceFirst(
-        RegExp(r'^(the|my)\s+'),
-        '',
-      );
-
-      final matchingTasks = _taskRepository.tasks.where((task) {
-        if (!pendingStartIds.contains(task.id)) return false;
-
-        final title = task.title.toLowerCase().trim();
-
-        return title == selection ||
-            title == cleanedSelection ||
-            title.contains(cleanedSelection);
-      }).toList();
-
-      if (matchingTasks.length == 1 && cleanedSelection.isNotEmpty) {
-        _pendingStartChoiceIds = null;
-        return _startTask(matchingTasks.first.title);
-      }
-    }
-
     if (_isGreeting(normalized)) {
       return 'Hey! I am Vortex AI. I can manage your saved tasks locally. '
           'Try asking me to show your pending tasks or create a new task.';
