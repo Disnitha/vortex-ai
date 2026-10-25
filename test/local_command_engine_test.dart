@@ -1767,5 +1767,29 @@ void main() {
       expect(reply, isNot(contains('Task created and saved')));
       expect(repository.tasks, isEmpty);
     });
+    test('creates a task from an I have to request', () async {
+      final reply = await engine.respondTo(
+        'I have to finish my ICT assignment',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Finish my ICT assignment');
+    });
+    test('creates a task from an I want to request', () async {
+      final reply = await engine.respondTo('I want to practise Combined Maths');
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Practise Combined Maths');
+    });
+    test('does not create a task from an unrelated question', () async {
+      final reply = await engine.respondTo(
+        'Why is my Physics assignment difficult?',
+      );
+
+      expect(reply, isNot(contains('Task created and saved')));
+      expect(repository.tasks, isEmpty);
+    });
   });
 }
