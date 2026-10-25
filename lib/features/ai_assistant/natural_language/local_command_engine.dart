@@ -241,7 +241,25 @@ class LocalCommandEngine {
     if (createMatch != null) {
       var title = createMatch.group(1)!.trim();
       var estimatedMinutes = 30;
+      DateTime? deadline;
 
+      // Extract "tomorrow" first, regardless of whether
+      // a duration appears before it.
+      final tomorrowMatch = RegExp(
+        r'\s+tomorrow(?=\s|$)',
+        caseSensitive: false,
+      ).firstMatch(title);
+
+      if (tomorrowMatch != null) {
+        final now = DateTime.now();
+        deadline = DateTime(now.year, now.month, now.day + 1);
+
+        title = title
+            .replaceRange(tomorrowMatch.start, tomorrowMatch.end, '')
+            .trim();
+      }
+
+      // Then extract the duration from the remaining title.
       final durationMatch = RegExp(
         r'\s+for\s+(\d+)\s+(minutes?|mins?|hours?|hrs?)$',
         caseSensitive: false,
@@ -252,14 +270,17 @@ class LocalCommandEngine {
         final unit = durationMatch.group(2)!.toLowerCase();
 
         estimatedMinutes = unit.startsWith('h') ? amount * 60 : amount;
-
         title = title.substring(0, durationMatch.start).trim();
       }
 
       if (title.isNotEmpty) {
         final normalizedTitle = title[0].toUpperCase() + title.substring(1);
 
-        return _createTask(normalizedTitle, estimatedMinutes: estimatedMinutes);
+        return _createTask(
+          normalizedTitle,
+          estimatedMinutes: estimatedMinutes,
+          deadline: deadline,
+        );
       }
     }
 
@@ -754,7 +775,11 @@ class LocalCommandEngine {
     return 'You are currently working on:\n\n$taskList';
   }
 
-  Future<String> _createTask(String title, {int estimatedMinutes = 30}) async {
+  Future<String> _createTask(
+    String title, {
+    int estimatedMinutes = 30,
+    DateTime? deadline,
+  }) async {
     final cleanTitle = title.replaceFirst(RegExp(r'[.!?]+$'), '').trim();
 
     if (cleanTitle.isEmpty) {
@@ -774,13 +799,19 @@ class LocalCommandEngine {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       title: cleanTitle,
       estimatedMinutes: estimatedMinutes,
+      deadline: deadline,
       createdAt: DateTime.now(),
     );
 
     await _taskRepository.addTask(task);
 
+    final deadlineMessage = deadline == null
+        ? ''
+        : ' Deadline: ${deadline.year}-${deadline.month.toString().padLeft(2, '0')}-${deadline.day.toString().padLeft(2, '0')}.';
+
     return 'Task created and saved: "$cleanTitle". '
-        'Estimated duration: $estimatedMinutes minutes. '
+        'Estimated duration: $estimatedMinutes minutes.'
+        '$deadlineMessage '
         'It is now in your pending tasks.';
   }
 

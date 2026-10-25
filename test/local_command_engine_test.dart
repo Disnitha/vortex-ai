@@ -1819,5 +1819,60 @@ void main() {
       expect(repository.tasks.single.title, 'Study ICT');
       expect(repository.tasks.single.estimatedMinutes, 120);
     });
+    test('creates a task with a deadline tomorrow', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Finish ICT assignment tomorrow',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Finish ICT assignment');
+
+      final deadline = repository.tasks.single.deadline;
+      expect(deadline, isNotNull);
+
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      expect(deadline!.year, tomorrow.year);
+      expect(deadline.month, tomorrow.month);
+      expect(deadline.day, tomorrow.day);
+    });
+
+    test('creates a task with both duration and deadline', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Study Physics for 2 hours tomorrow',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+
+      final task = repository.tasks.single;
+      expect(task.title, 'Study Physics');
+      expect(task.estimatedMinutes, 120);
+      expect(task.deadline, isNotNull);
+
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      expect(task.deadline!.year, tomorrow.year);
+      expect(task.deadline!.month, tomorrow.month);
+      expect(task.deadline!.day, tomorrow.day);
+    });
+
+    test('creates a task when deadline comes before duration', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Study Physics tomorrow for 2 hours',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+
+      final task = repository.tasks.single;
+      expect(task.title, 'Study Physics');
+      expect(task.estimatedMinutes, 120);
+      expect(task.deadline, isNotNull);
+
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      expect(task.deadline!.year, tomorrow.year);
+      expect(task.deadline!.month, tomorrow.month);
+      expect(task.deadline!.day, tomorrow.day);
+    });
   });
 }
