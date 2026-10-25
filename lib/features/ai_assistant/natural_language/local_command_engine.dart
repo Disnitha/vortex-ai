@@ -228,13 +228,23 @@ class LocalCommandEngine {
       return _getTaskStatus(statusMatch.group(1)!.trim());
     }
 
-    final createMatch = RegExp(
-      r'^(?:please\s+)?(?:create|add|make)\s+(?:a\s+)?task\s+(?:called|named)\s+(.+)$',
-      caseSensitive: false,
-    ).firstMatch(text);
+    final createMatch =
+        RegExp(
+          r'^(?:please\s+)?(?:create|add|make)\s+(?:a\s+)?task\s+(?:called|named)\s+(.+)$',
+          caseSensitive: false,
+        ).firstMatch(text) ??
+        RegExp(
+          r'^(?:i need to|i have to|i want to|i should|i must)\s+(.+)$',
+          caseSensitive: false,
+        ).firstMatch(text);
 
     if (createMatch != null) {
-      return _createTask(createMatch.group(1)!.trim());
+      final title = createMatch.group(1)!.trim();
+
+      if (title.isNotEmpty) {
+        final normalizedTitle = title[0].toUpperCase() + title.substring(1);
+        return _createTask(normalizedTitle);
+      }
     }
 
     final completeMatch =

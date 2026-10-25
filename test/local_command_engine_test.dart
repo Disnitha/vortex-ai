@@ -1752,5 +1752,20 @@ void main() {
       expect(response.toLowerCase(), contains('local command engine'));
       expect(response.toLowerCase(), contains('help'));
     });
+
+    test('creates a task from a natural language request', () async {
+      final reply = await engine.respondTo('I need to study Physics');
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Study Physics');
+      expect(repository.tasks.single.status, TaskStatus.pending);
+    });
+    test('does not create a task when asking to show pending tasks', () async {
+      final reply = await engine.respondTo('I need to show my pending tasks');
+
+      expect(reply, isNot(contains('Task created and saved')));
+      expect(repository.tasks, isEmpty);
+    });
   });
 }
