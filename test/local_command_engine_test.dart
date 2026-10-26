@@ -1902,5 +1902,33 @@ void main() {
 
       expect(response, contains('Task created and saved'));
     });
+    
+test('creates a task with a weekday deadline', () async {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+
+  // Find the next Friday, including today if today is Friday.
+  final daysUntilFriday = (DateTime.friday - today.weekday + 7) % 7;
+  final expectedDeadline = today.add(
+    Duration(days: daysUntilFriday == 0 ? 7 : daysUntilFriday),
+  );
+
+  final response = await engine.respondTo(
+    'Create a task called Study Physics by Friday',
+  );
+
+  expect(
+    repository.tasks.any(
+      (task) =>
+          task.title == 'Study Physics' &&
+          task.deadline == expectedDeadline,
+    ),
+    isTrue,
+    reason: 'The task should have the correct title and next Friday deadline.',
+  );
+
+  expect(response, contains('Task created and saved'));
+});
+
   });
 }

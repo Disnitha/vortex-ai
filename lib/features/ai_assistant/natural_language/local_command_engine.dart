@@ -243,10 +243,7 @@ class LocalCommandEngine {
       var estimatedMinutes = 30;
       DateTime? deadline;
 
-      // Extract "tomorrow" first, regardless of whether
-      // a duration appears before it.
-
-      // Extract a specific calendar date or "tomorrow".
+      // Extract a specific calendar date, weekday, or "tomorrow".
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
 
@@ -282,7 +279,6 @@ class LocalCommandEngine {
         var year = today.year;
         var parsedDate = DateTime(year, month, day);
 
-        // Reject invalid dates such as February 30.
         if (parsedDate.month != month || parsedDate.day != day) {
           return 'That calendar date is invalid. Please check the month and day.';
         }
@@ -295,16 +291,45 @@ class LocalCommandEngine {
         deadline = parsedDate;
         title = title.substring(0, dateMatch.start).trim();
       } else {
-        final tomorrowMatch = RegExp(
-          r'\s+tomorrow(?=\s|$)',
+        final weekdayMatch = RegExp(
+          r'\s+by\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$',
           caseSensitive: false,
         ).firstMatch(title);
 
-        if (tomorrowMatch != null) {
-          deadline = DateTime(now.year, now.month, now.day + 1);
-          title = title
-              .replaceRange(tomorrowMatch.start, tomorrowMatch.end, '')
-              .trim();
+        if (weekdayMatch != null) {
+          const weekdays = {
+            'monday': DateTime.monday,
+            'tuesday': DateTime.tuesday,
+            'wednesday': DateTime.wednesday,
+            'thursday': DateTime.thursday,
+            'friday': DateTime.friday,
+            'saturday': DateTime.saturday,
+            'sunday': DateTime.sunday,
+          };
+
+          final targetWeekday = weekdays[weekdayMatch.group(1)!.toLowerCase()]!;
+
+          var daysUntil = (targetWeekday - today.weekday + 7) % 7;
+
+          // "By Friday" means the next occurrence, not today.
+          if (daysUntil == 0) {
+            daysUntil = 7;
+          }
+
+          deadline = today.add(Duration(days: daysUntil));
+          title = title.substring(0, weekdayMatch.start).trim();
+        } else {
+          final tomorrowMatch = RegExp(
+            r'\s+tomorrow(?=\s|$)',
+            caseSensitive: false,
+          ).firstMatch(title);
+
+          if (tomorrowMatch != null) {
+            deadline = DateTime(now.year, now.month, now.day + 1);
+            title = title
+                .replaceRange(tomorrowMatch.start, tomorrowMatch.end, '')
+                .trim();
+          }
         }
       }
 
