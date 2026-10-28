@@ -1930,5 +1930,36 @@ void main() {
 
       expect(response, contains('Task created and saved'));
     });
+
+    test('creates a task with a deadline time', () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      var daysUntilFriday = (DateTime.friday - today.weekday + 7) % 7;
+
+      if (daysUntilFriday == 0) {
+        daysUntilFriday = 7;
+      }
+
+      final expectedDate = today.add(Duration(days: daysUntilFriday));
+      final expectedDeadline = DateTime(
+        expectedDate.year,
+        expectedDate.month,
+        expectedDate.day,
+        17,
+      );
+
+      final response = await engine.respondTo(
+        'Create a task called Finish ICT by Friday at 5 PM',
+      );
+
+      final createdTask = repository.tasks.where(
+        (task) => task.title == 'Finish ICT',
+      );
+
+      expect(createdTask, hasLength(1));
+      expect(createdTask.first.deadline, expectedDeadline);
+      expect(response, contains('Task created and saved'));
+    });
   });
 }

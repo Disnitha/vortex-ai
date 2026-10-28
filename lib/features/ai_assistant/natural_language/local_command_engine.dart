@@ -243,9 +243,39 @@ class LocalCommandEngine {
       var estimatedMinutes = 30;
       DateTime? deadline;
 
-      // Extract a specific calendar date, weekday, or "tomorrow".
+      // Extract a specific calendar date, weekday, or "tomorrow",
+      // optionally with a time such as "at 5 PM".
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
+
+      int? deadlineHour;
+      int? deadlineMinute;
+
+      final timeMatch = RegExp(
+        r'\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b',
+        caseSensitive: false,
+      ).firstMatch(title);
+
+      if (timeMatch != null) {
+        var hour = int.parse(timeMatch.group(1)!);
+        final minute = int.parse(timeMatch.group(2) ?? '0');
+        final period = timeMatch.group(3)!.toUpperCase();
+
+        if (hour < 1 || hour > 12 || minute > 59) {
+          return 'That time is invalid. Please provide a valid time.';
+        }
+
+        if (period == 'AM') {
+          hour = hour == 12 ? 0 : hour;
+        } else {
+          hour = hour == 12 ? 12 : hour + 12;
+        }
+
+        deadlineHour = hour;
+        deadlineMinute = minute;
+
+        title = title.replaceRange(timeMatch.start, timeMatch.end, '').trim();
+      }
 
       final dateMatch = RegExp(
         r'\s+on\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})$',
@@ -311,7 +341,6 @@ class LocalCommandEngine {
 
           var daysUntil = (targetWeekday - today.weekday + 7) % 7;
 
-          // "By Friday" means the next occurrence, not today.
           if (daysUntil == 0) {
             daysUntil = 7;
           }
@@ -331,6 +360,17 @@ class LocalCommandEngine {
                 .trim();
           }
         }
+      }
+
+      if (deadline != null &&
+          (deadlineHour != null || deadlineMinute != null)) {
+        deadline = DateTime(
+          deadline.year,
+          deadline.month,
+          deadline.day,
+          deadlineHour ?? 0,
+          deadlineMinute ?? 0,
+        );
       }
 
       // Then extract the duration from the remaining title.
