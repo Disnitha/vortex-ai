@@ -251,23 +251,26 @@ class LocalCommandEngine {
       int? deadlineHour;
       int? deadlineMinute;
 
+      // Supports "at 5 PM", "at 8 AM", and 24-hour times such as "at 14:30".
       final timeMatch = RegExp(
-        r'\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b',
+        r'\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\b',
         caseSensitive: false,
       ).firstMatch(title);
 
       if (timeMatch != null) {
         var hour = int.parse(timeMatch.group(1)!);
         final minute = int.parse(timeMatch.group(2) ?? '0');
-        final period = timeMatch.group(3)!.toUpperCase();
+        final period = timeMatch.group(3)?.toUpperCase();
 
-        if (hour < 1 || hour > 12 || minute > 59) {
+        if (minute > 59 ||
+            (period != null && (hour < 1 || hour > 12)) ||
+            (period == null && (hour > 23))) {
           return 'That time is invalid. Please provide a valid time.';
         }
 
         if (period == 'AM') {
           hour = hour == 12 ? 0 : hour;
-        } else {
+        } else if (period == 'PM') {
           hour = hour == 12 ? 12 : hour + 12;
         }
 
@@ -275,6 +278,34 @@ class LocalCommandEngine {
         deadlineMinute = minute;
 
         title = title.replaceRange(timeMatch.start, timeMatch.end, '').trim();
+      }
+
+      // Supports "morning", "afternoon", "evening", and "night".
+      final periodMatch = RegExp(
+        r'\s+(morning|afternoon|evening|night)\b',
+        caseSensitive: false,
+      ).firstMatch(title);
+
+      if (periodMatch != null && deadlineHour == null) {
+        switch (periodMatch.group(1)!.toLowerCase()) {
+          case 'morning':
+            deadlineHour = 9;
+            break;
+          case 'afternoon':
+            deadlineHour = 14;
+            break;
+          case 'evening':
+            deadlineHour = 18;
+            break;
+          case 'night':
+            deadlineHour = 20;
+            break;
+        }
+
+        deadlineMinute = 0;
+        title = title
+            .replaceRange(periodMatch.start, periodMatch.end, '')
+            .trim();
       }
 
       final dateMatch = RegExp(
@@ -340,7 +371,6 @@ class LocalCommandEngine {
           final targetWeekday = weekdays[weekdayMatch.group(1)!.toLowerCase()]!;
 
           var daysUntil = (targetWeekday - today.weekday + 7) % 7;
-
           if (daysUntil == 0) {
             daysUntil = 7;
           }
@@ -349,7 +379,7 @@ class LocalCommandEngine {
           title = title.substring(0, weekdayMatch.start).trim();
         } else {
           final tomorrowMatch = RegExp(
-            r'\s+tomorrow(?=\s|$)',
+            r'\s+tomorrow\b',
             caseSensitive: false,
           ).firstMatch(title);
 

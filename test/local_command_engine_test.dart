@@ -1961,5 +1961,62 @@ void main() {
       expect(createdTask.first.deadline, expectedDeadline);
       expect(response, contains('Task created and saved'));
     });
+
+    test('creates a task with a deadline tomorrow at 8 AM', () async {
+      final now = DateTime.now();
+      final expectedDeadline = DateTime(now.year, now.month, now.day + 1, 8);
+
+      final response = await engine.respondTo(
+        'Create a task called Physics revision tomorrow at 8 AM',
+      );
+
+      final createdTask = repository.tasks.where(
+        (task) => task.title == 'Physics revision',
+      );
+
+      expect(createdTask, hasLength(1));
+      expect(createdTask.first.deadline, expectedDeadline);
+      expect(response, contains('Task created and saved'));
+    });
+
+    test('creates a task with a 24-hour deadline time', () async {
+      final now = DateTime.now();
+      final expectedDeadline = DateTime(
+        now.year,
+        now.month,
+        now.day + 1,
+        14,
+        30,
+      );
+
+      final response = await engine.respondTo(
+        'Create a task called Study Physics tomorrow at 14:30',
+      );
+
+      final createdTask = repository.tasks.where(
+        (task) => task.title == 'Study Physics',
+      );
+
+      expect(createdTask, hasLength(1));
+      expect(createdTask.first.deadline, expectedDeadline);
+      expect(response, contains('Task created and saved'));
+    });
+
+    test('creates a task with an evening deadline', () async {
+      final now = DateTime.now();
+      final expectedDeadline = DateTime(now.year, now.month, now.day + 1, 18);
+
+      final response = await engine.respondTo(
+        'Create a task called Maths practice tomorrow evening',
+      );
+
+      final createdTask = repository.tasks.where(
+        (task) => task.title == 'Maths practice',
+      );
+
+      expect(createdTask, hasLength(1));
+      expect(createdTask.first.deadline, expectedDeadline);
+      expect(response, contains('Task created and saved'));
+    });
   });
 }
