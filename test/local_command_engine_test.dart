@@ -2018,5 +2018,46 @@ void main() {
       expect(createdTask.first.deadline, expectedDeadline);
       expect(response, contains('Task created and saved'));
     });
+    test('creates a task with urgent priority', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Fix assignment urgent',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Fix assignment');
+      expect(repository.tasks.single.priority, TaskPriority.urgent);
+    });
+
+    test('creates a task with high priority', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Physics revision high priority',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Physics revision');
+      expect(repository.tasks.single.priority, TaskPriority.high);
+    });
+
+    test('creates a task with low priority', () async {
+      final reply = await engine.respondTo(
+        'Create a task called Maths practice priority: low',
+      );
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Maths practice');
+      expect(repository.tasks.single.priority, TaskPriority.low);
+    });
+
+    test('defaults new tasks to medium priority', () async {
+      final reply = await engine.respondTo('Create a task called Study ICT');
+
+      expect(reply, contains('Task created and saved'));
+      expect(repository.tasks, hasLength(1));
+      expect(repository.tasks.single.title, 'Study ICT');
+      expect(repository.tasks.single.priority, TaskPriority.medium);
+    });
   });
 }

@@ -241,7 +241,25 @@ class LocalCommandEngine {
     if (createMatch != null) {
       var title = createMatch.group(1)!.trim();
       var estimatedMinutes = 30;
+      var priority = TaskPriority.medium;
       DateTime? deadline;
+
+      // Extract an optional priority from the end of the task title.
+      final priorityMatch = RegExp(
+        r'\s+(?:(low|medium|high|urgent)(?:[- ]priority)?|priority\s*:\s*(low|medium|high|urgent))$',
+        caseSensitive: false,
+      ).firstMatch(title);
+
+      if (priorityMatch != null) {
+        final priorityName = (priorityMatch.group(1) ?? priorityMatch.group(2)!)
+            .toLowerCase();
+
+        priority = TaskPriority.values.firstWhere(
+          (value) => value.name == priorityName,
+        );
+
+        title = title.substring(0, priorityMatch.start).trim();
+      }
 
       // Extract a specific calendar date, weekday, or "tomorrow",
       // optionally with a time such as "at 5 PM".
@@ -424,6 +442,7 @@ class LocalCommandEngine {
           normalizedTitle,
           estimatedMinutes: estimatedMinutes,
           deadline: deadline,
+          priority: priority,
         );
       }
     }
@@ -923,6 +942,7 @@ class LocalCommandEngine {
     String title, {
     int estimatedMinutes = 30,
     DateTime? deadline,
+    TaskPriority priority = TaskPriority.medium,
   }) async {
     final cleanTitle = title.replaceFirst(RegExp(r'[.!?]+$'), '').trim();
 
@@ -944,6 +964,7 @@ class LocalCommandEngine {
       title: cleanTitle,
       estimatedMinutes: estimatedMinutes,
       deadline: deadline,
+      priority: priority,
       createdAt: DateTime.now(),
     );
 
