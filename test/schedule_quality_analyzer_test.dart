@@ -517,5 +517,74 @@ void main() {
 
       expect(result.priorityFulfilment, lessThan(100));
     });
+    test(
+      'gives deadline urgency precedence over base priority when appropriate',
+      () {
+        final urgentTask = Task(
+          id: 'urgent',
+          title: 'Physics assignment',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 10, 17, 0),
+          createdAt: DateTime(2026, 10, 5),
+        );
+
+        final mediumTask = Task(
+          id: 'medium',
+          title: 'ICT assignment',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 5, 10, 30),
+          createdAt: DateTime(2026, 10, 5),
+        );
+
+        final analyzer = ScheduleQualityAnalyzer();
+
+        final mediumFirst = analyzer.analyze(
+          tasks: [urgentTask, mediumTask],
+          scheduledBlocks: [
+            TimeBlock(
+              id: 'medium_block',
+              taskId: 'medium',
+              startTime: DateTime(2026, 10, 5, 9, 0),
+              endTime: DateTime(2026, 10, 5, 10, 0),
+            ),
+            TimeBlock(
+              id: 'urgent_block',
+              taskId: 'urgent',
+              startTime: DateTime(2026, 10, 5, 10, 0),
+              endTime: DateTime(2026, 10, 5, 11, 0),
+            ),
+          ],
+          availableStart: DateTime(2026, 10, 5, 9, 0),
+          availableEnd: DateTime(2026, 10, 5, 11, 0),
+        );
+
+        final urgentFirst = analyzer.analyze(
+          tasks: [urgentTask, mediumTask],
+          scheduledBlocks: [
+            TimeBlock(
+              id: 'urgent_block',
+              taskId: 'urgent',
+              startTime: DateTime(2026, 10, 5, 9, 0),
+              endTime: DateTime(2026, 10, 5, 10, 0),
+            ),
+            TimeBlock(
+              id: 'medium_block',
+              taskId: 'medium',
+              startTime: DateTime(2026, 10, 5, 10, 0),
+              endTime: DateTime(2026, 10, 5, 11, 0),
+            ),
+          ],
+          availableStart: DateTime(2026, 10, 5, 9, 0),
+          availableEnd: DateTime(2026, 10, 5, 11, 0),
+        );
+
+        expect(
+          mediumFirst.priorityFulfilment,
+          greaterThan(urgentFirst.priorityFulfilment),
+        );
+      },
+    );
   });
 }

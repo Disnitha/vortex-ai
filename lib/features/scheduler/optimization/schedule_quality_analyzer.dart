@@ -35,6 +35,7 @@ class ScheduleQualityAnalyzer {
     final priorityFulfilment = _calculatePriorityFulfilment(
       tasks,
       scheduledBlocks,
+      availableStart,
     );
 
     final conflictScore = _calculateConflictScore(scheduledBlocks);
@@ -161,6 +162,7 @@ class ScheduleQualityAnalyzer {
   int _calculatePriorityFulfilment(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
+    DateTime availableStart,
   ) {
     final taskStartTimes = <String, DateTime>{};
 
@@ -180,6 +182,32 @@ class ScheduleQualityAnalyzer {
       taskStartTimes[task.id] = firstBlock.startTime;
     }
 
+    int calculateEffectivePriority(Task task) {
+      var score = task.priority.index;
+
+      if (task.deadline == null) {
+        return score;
+      }
+
+      final estimatedCompletion = availableStart.add(
+        Duration(minutes: task.estimatedMinutes),
+      );
+
+      final slack = task.deadline!.difference(estimatedCompletion);
+
+      if (slack <= const Duration(hours: 1)) {
+        score += 4;
+      } else if (slack <= const Duration(hours: 6)) {
+        score += 3;
+      } else if (slack <= const Duration(hours: 24)) {
+        score += 2;
+      } else if (slack <= const Duration(hours: 72)) {
+        score += 1;
+      }
+
+      return score;
+    }
+
     var totalPairs = 0;
     var correctlyOrderedPairs = 0;
 
@@ -188,20 +216,20 @@ class ScheduleQualityAnalyzer {
         final firstTask = tasks[i];
         final secondTask = tasks[j];
 
-        if (firstTask.priority == secondTask.priority) {
+        final firstPriority = calculateEffectivePriority(firstTask);
+        final secondPriority = calculateEffectivePriority(secondTask);
+
+        if (firstPriority == secondPriority) {
           continue;
         }
 
         totalPairs++;
 
-        final firstHasHigherPriority =
-            firstTask.priority.index > secondTask.priority.index;
-
-        final higherPriorityTask = firstHasHigherPriority
+        final higherPriorityTask = firstPriority > secondPriority
             ? firstTask
             : secondTask;
 
-        final lowerPriorityTask = firstHasHigherPriority
+        final lowerPriorityTask = firstPriority > secondPriority
             ? secondTask
             : firstTask;
 
