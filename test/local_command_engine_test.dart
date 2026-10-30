@@ -2125,5 +2125,39 @@ void main() {
       expect(reply, contains('Finish Physics'));
       expect(reply, isNot(contains('Read ICT')));
     });
+
+    group('advanced task filtering', () {
+      test('lists only high-priority pending tasks', () async {
+        await engine.respondTo(
+          'Create a task called Physics revision high priority',
+        );
+        await engine.respondTo(
+          'Create a task called ICT assignment high priority',
+        );
+
+        await engine.respondTo('Mark Physics revision as completed');
+
+        final response = await engine.respondTo(
+          'Show my high-priority pending tasks',
+        );
+
+        expect(response, contains('ICT assignment'));
+        expect(response, isNot(contains('Physics revision')));
+      });
+
+      test('lists urgent tasks that are not completed', () async {
+        await engine.respondTo('Create a task called Finish assignment urgent');
+        await engine.respondTo('Create a task called Complete project urgent');
+
+        await engine.respondTo('Mark Finish assignment as completed');
+
+        final response = await engine.respondTo(
+          'Show my urgent tasks that are not completed',
+        );
+
+        expect(response, contains('Complete project'));
+        expect(response, isNot(contains('Finish assignment')));
+      });
+    });
   });
 }

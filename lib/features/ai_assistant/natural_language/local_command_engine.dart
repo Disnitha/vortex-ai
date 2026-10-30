@@ -497,6 +497,20 @@ class LocalCommandEngine {
       return _listTasksByPriority(priorityListMatch.group(1)!.toLowerCase());
     }
 
+    final unfinishedPriorityMatch = RegExp(
+      r'^(?:show|list)\s+(?:me\s+)?(?:my\s+)?'
+      r'(low|medium|high|urgent)(?:[- ]priority)?\s+'
+      r'tasks\s+that\s+are\s+not\s+completed[?!.]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (unfinishedPriorityMatch != null) {
+      return _listTasksByPriorityAndStatus(
+        unfinishedPriorityMatch.group(1)!.toLowerCase(),
+        excludeCompleted: true,
+      );
+    }
+
     final priorityMatch =
         RegExp(
           r'^(?:please\s+)?(?:set|change)\s+(?:my\s+)?(.+?)\s+'
@@ -1223,6 +1237,36 @@ class LocalCommandEngine {
 
     if (matchingTasks.isEmpty) {
       return 'You do not have any $priorityName priority tasks.';
+    }
+
+    final taskList = matchingTasks.map((task) => '• ${task.title}').join('\n');
+
+    return 'Your $priorityName priority tasks:\n$taskList';
+  }
+
+  Future<String> _listTasksByPriorityAndStatus(
+    String priorityName, {
+    TaskStatus? status,
+    bool excludeCompleted = false,
+  }) async {
+    final matchingTasks = _taskRepository.tasks.where((task) {
+      if (task.priority.name != priorityName) {
+        return false;
+      }
+
+      if (status != null && task.status != status) {
+        return false;
+      }
+
+      if (excludeCompleted && task.status == TaskStatus.completed) {
+        return false;
+      }
+
+      return true;
+    }).toList();
+
+    if (matchingTasks.isEmpty) {
+      return 'You do not have any matching $priorityName priority tasks.';
     }
 
     final taskList = matchingTasks.map((task) => '• ${task.title}').join('\n');
