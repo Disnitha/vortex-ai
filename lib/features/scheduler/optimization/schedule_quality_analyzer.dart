@@ -4,6 +4,7 @@ import '../time_blocking/time_block.dart';
 class ScheduleQualityResult {
   final int taskCoverage;
   final int deadlineSafety;
+  final int priorityFulfilment;
   final int conflictScore;
   final int workloadBalance;
   final int timeUtilization;
@@ -12,6 +13,7 @@ class ScheduleQualityResult {
   const ScheduleQualityResult({
     required this.taskCoverage,
     required this.deadlineSafety,
+    required this.priorityFulfilment,
     required this.conflictScore,
     required this.workloadBalance,
     required this.timeUtilization,
@@ -30,6 +32,11 @@ class ScheduleQualityAnalyzer {
 
     final deadlineSafety = _calculateDeadlineSafety(tasks, scheduledBlocks);
 
+    final priorityFulfilment = _calculatePriorityFulfilment(
+      tasks,
+      scheduledBlocks,
+    );
+
     final conflictScore = _calculateConflictScore(scheduledBlocks);
 
     final workloadBalance = _calculateWorkloadBalance(scheduledBlocks, tasks);
@@ -46,6 +53,7 @@ class ScheduleQualityAnalyzer {
       conflictScore: conflictScore,
       workloadBalance: workloadBalance,
       timeUtilization: timeUtilization,
+      priorityFulfilment: priorityFulfilment,
     );
 
     return ScheduleQualityResult(
@@ -55,6 +63,7 @@ class ScheduleQualityAnalyzer {
       workloadBalance: workloadBalance,
       timeUtilization: timeUtilization,
       overallScore: overallScore,
+      priorityFulfilment: priorityFulfilment,
     );
   }
 
@@ -147,6 +156,74 @@ class ScheduleQualityAnalyzer {
       0,
       100,
     );
+  }
+
+  int _calculatePriorityFulfilment(
+    List<Task> tasks,
+    List<TimeBlock> scheduledBlocks,
+  ) {
+    final scheduledTasks = <Task>[];
+
+    for (final task in tasks) {
+      final taskBlocks = scheduledBlocks
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      if (taskBlocks.isEmpty) {
+        continue;
+      }
+
+      taskBlocks.sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      scheduledTasks.add(task);
+    }
+
+    if (scheduledTasks.length < 2) {
+      return 100;
+    }
+
+    final taskStartTimes = <String, DateTime>{};
+
+    for (final task in scheduledTasks) {
+      final firstBlock = scheduledBlocks
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .reduce((a, b) => a.startTime.isBefore(b.startTime) ? a : b);
+
+      taskStartTimes[task.id] = firstBlock.startTime;
+    }
+
+    var totalPairs = 0;
+    var correctlyOrderedPairs = 0;
+
+    for (var i = 0; i < scheduledTasks.length; i++) {
+      for (var j = i + 1; j < scheduledTasks.length; j++) {
+        final firstTask = scheduledTasks[i];
+        final secondTask = scheduledTasks[j];
+
+        if (firstTask.priority == secondTask.priority) {
+          continue;
+        }
+
+        totalPairs++;
+
+        final firstHasHigherPriority =
+            firstTask.priority.index > secondTask.priority.index;
+
+        final firstStartsEarlier = taskStartTimes[firstTask.id]!.isBefore(
+          taskStartTimes[secondTask.id]!,
+        );
+
+        if (firstHasHigherPriority == firstStartsEarlier) {
+          correctlyOrderedPairs++;
+        }
+      }
+    }
+
+    if (totalPairs == 0) {
+      return 100;
+    }
+
+    return ((correctlyOrderedPairs / totalPairs) * 100).round().clamp(0, 100);
   }
 
   int _calculateConflictScore(List<TimeBlock> scheduledBlocks) {
@@ -277,13 +354,15 @@ class ScheduleQualityAnalyzer {
   int _calculateOverallScore({
     required int taskCoverage,
     required int deadlineSafety,
+    required int priorityFulfilment,
     required int conflictScore,
     required int workloadBalance,
     required int timeUtilization,
   }) {
     final score =
-        (taskCoverage * 30) +
-        (deadlineSafety * 30) +
+        (taskCoverage * 25) +
+        (deadlineSafety * 25) +
+        (priorityFulfilment * 20) +
         (conflictScore * 20) +
         (workloadBalance * 10) +
         (timeUtilization * 10);

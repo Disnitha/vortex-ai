@@ -238,6 +238,74 @@ void main() {
       expect(result.quality.overallScore, highestScore);
       expect(qualityAnalyzer.evaluatedSchedules.toSet().length, greaterThan(1));
     });
+    test('schedules urgent tasks before low-priority tasks', () {
+      final optimizer = ScheduleOptimizer();
+
+      final tasks = [
+        Task(
+          id: 'low',
+          title: 'Organize desk',
+          priority: TaskPriority.low,
+          estimatedMinutes: 60,
+          createdAt: DateTime(2026, 10, 10),
+        ),
+        Task(
+          id: 'urgent',
+          title: 'Finish Physics assignment',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          createdAt: DateTime(2026, 10, 10),
+        ),
+      ];
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: DateTime(2026, 10, 10, 9, 0),
+        availableEnd: DateTime(2026, 10, 10, 12, 0),
+      );
+
+      final scheduledTaskBlocks =
+          result.blocks.where((block) => !block.isBreak).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(scheduledTaskBlocks, isNotEmpty);
+      expect(scheduledTaskBlocks.first.taskId, 'urgent');
+    });
+    test('considers deadlines when scheduling tasks', () {
+      final optimizer = ScheduleOptimizer();
+
+      final tasks = [
+        Task(
+          id: 'urgent',
+          title: 'Urgent task',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 10, 12, 0),
+          createdAt: DateTime(2026, 10, 10),
+        ),
+        Task(
+          id: 'low',
+          title: 'Early deadline task',
+          priority: TaskPriority.low,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 10, 10, 0),
+          createdAt: DateTime(2026, 10, 10),
+        ),
+      ];
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: DateTime(2026, 10, 10, 9, 0),
+        availableEnd: DateTime(2026, 10, 10, 13, 0),
+      );
+
+      final scheduledTaskBlocks =
+          result.blocks.where((block) => !block.isBreak).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(scheduledTaskBlocks, isNotEmpty);
+      expect(scheduledTaskBlocks.first.taskId, 'low');
+    });
   });
 }
 
@@ -273,6 +341,7 @@ class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
     return ScheduleQualityResult(
       taskCoverage: 100,
       deadlineSafety: 100,
+      priorityFulfilment: 100,
       conflictScore: 100,
       workloadBalance: 100,
       timeUtilization: 100,

@@ -413,5 +413,76 @@ void main() {
 
       expect(result.timeUtilization, 50);
     });
+    test(
+      'gives a higher quality score when urgent tasks are scheduled first',
+      () {
+        final urgentTask = Task(
+          id: 'urgent',
+          title: 'Physics assignment',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          createdAt: DateTime(2026, 10, 5),
+        );
+
+        final lowTask = Task(
+          id: 'low',
+          title: 'Organize desk',
+          priority: TaskPriority.low,
+          estimatedMinutes: 60,
+          createdAt: DateTime(2026, 10, 5),
+        );
+
+        final urgentFirstBlocks = [
+          TimeBlock(
+            id: 'urgent_block',
+            taskId: 'urgent',
+            startTime: DateTime(2026, 10, 5, 9, 0),
+            endTime: DateTime(2026, 10, 5, 10, 0),
+          ),
+          TimeBlock(
+            id: 'low_block',
+            taskId: 'low',
+            startTime: DateTime(2026, 10, 5, 10, 0),
+            endTime: DateTime(2026, 10, 5, 11, 0),
+          ),
+        ];
+
+        final lowFirstBlocks = [
+          TimeBlock(
+            id: 'low_block',
+            taskId: 'low',
+            startTime: DateTime(2026, 10, 5, 9, 0),
+            endTime: DateTime(2026, 10, 5, 10, 0),
+          ),
+          TimeBlock(
+            id: 'urgent_block',
+            taskId: 'urgent',
+            startTime: DateTime(2026, 10, 5, 10, 0),
+            endTime: DateTime(2026, 10, 5, 11, 0),
+          ),
+        ];
+
+        final analyzer = ScheduleQualityAnalyzer();
+
+        final urgentFirstResult = analyzer.analyze(
+          tasks: [urgentTask, lowTask],
+          scheduledBlocks: urgentFirstBlocks,
+          availableStart: DateTime(2026, 10, 5, 9, 0),
+          availableEnd: DateTime(2026, 10, 5, 11, 0),
+        );
+
+        final lowFirstResult = analyzer.analyze(
+          tasks: [urgentTask, lowTask],
+          scheduledBlocks: lowFirstBlocks,
+          availableStart: DateTime(2026, 10, 5, 9, 0),
+          availableEnd: DateTime(2026, 10, 5, 11, 0),
+        );
+
+        expect(
+          urgentFirstResult.overallScore,
+          greaterThan(lowFirstResult.overallScore),
+        );
+      },
+    );
   });
 }
