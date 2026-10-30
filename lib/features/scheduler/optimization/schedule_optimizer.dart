@@ -14,23 +14,44 @@ class ScheduleOptimizationResult {
     required this.quality,
   });
 
-  List<TimeBlock> get allBlocks => [
-        ...protectedBlocks,
-        ...blocks,
-      ];
+  List<TimeBlock> get allBlocks => [...protectedBlocks, ...blocks];
 }
 
 class ScheduleOptimizer {
   ScheduleOptimizer({
     SchedulingCoordinator? coordinator,
     ScheduleQualityAnalyzer? qualityAnalyzer,
-  })  : _coordinator =
-            coordinator ?? SchedulingCoordinator(),
-        _qualityAnalyzer =
-            qualityAnalyzer ?? ScheduleQualityAnalyzer();
+  }) : _coordinator = coordinator ?? SchedulingCoordinator(),
+       _qualityAnalyzer = qualityAnalyzer ?? ScheduleQualityAnalyzer();
 
   final SchedulingCoordinator _coordinator;
   final ScheduleQualityAnalyzer _qualityAnalyzer;
+
+  int _calculateEffectivePriority(Task task, DateTime availableStart) {
+    var score = task.priority.index;
+
+    if (task.deadline == null) {
+      return score;
+    }
+
+    final estimatedCompletion = availableStart.add(
+      Duration(minutes: task.estimatedMinutes),
+    );
+
+    final slack = task.deadline!.difference(estimatedCompletion);
+
+    if (slack <= const Duration(hours: 1)) {
+      score += 4;
+    } else if (slack <= const Duration(hours: 6)) {
+      score += 3;
+    } else if (slack <= const Duration(hours: 24)) {
+      score += 2;
+    } else if (slack <= const Duration(hours: 72)) {
+      score += 1;
+    }
+
+    return score;
+  }
 
   ScheduleOptimizationResult optimize({
     required List<Task> tasks,
@@ -54,11 +75,7 @@ class ScheduleOptimizer {
 
     // Candidate 2: shortest tasks first.
     final shortestFirstTasks = [...tasks]
-      ..sort(
-        (a, b) => a.estimatedMinutes.compareTo(
-          b.estimatedMinutes,
-        ),
-      );
+      ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
 
     candidates.add(
       _coordinator.generateSchedule(
@@ -73,15 +90,31 @@ class ScheduleOptimizer {
 
     // Candidate 3: longest tasks first.
     final longestFirstTasks = [...tasks]
-      ..sort(
-        (a, b) => b.estimatedMinutes.compareTo(
-          a.estimatedMinutes,
-        ),
-      );
+      ..sort((a, b) => b.estimatedMinutes.compareTo(a.estimatedMinutes));
 
     candidates.add(
       _coordinator.generateSchedule(
         tasks: longestFirstTasks,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
+        enableBreaks: enableBreaks,
+        preserveTaskOrder: true,
+      ),
+    );
+
+    // Candidate 4: deadline-aware priority first.
+    final deadlineAwareTasks = [...tasks]
+      ..sort((a, b) {
+        final aScore = _calculateEffectivePriority(a, availableStart);
+        final bScore = _calculateEffectivePriority(b, availableStart);
+
+        return bScore.compareTo(aScore);
+      });
+
+    candidates.add(
+      _coordinator.generateSchedule(
+        tasks: deadlineAwareTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
@@ -110,9 +143,7 @@ class ScheduleOptimizer {
 
     final selectedBlocks = bestBlocks ?? existingBlocks;
 
-    final protectedIds = existingBlocks
-        .map((block) => block.id)
-        .toSet();
+    final protectedIds = existingBlocks.map((block) => block.id).toSet();
 
     final newBlocks = selectedBlocks.where((block) {
       return !protectedIds.contains(block.id);
@@ -121,7 +152,8 @@ class ScheduleOptimizer {
     return ScheduleOptimizationResult(
       blocks: newBlocks,
       protectedBlocks: existingBlocks,
-      quality: bestQuality ??
+      quality:
+          bestQuality ??
           _qualityAnalyzer.analyze(
             tasks: tasks,
             scheduledBlocks: existingBlocks,

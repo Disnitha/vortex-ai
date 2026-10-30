@@ -228,8 +228,8 @@ void main() {
       );
 
       expect(result.blocks, isNotEmpty);
-      expect(qualityAnalyzer.evaluatedScores, hasLength(3));
-      expect(qualityAnalyzer.evaluatedSchedules, hasLength(3));
+      expect(qualityAnalyzer.evaluatedScores, hasLength(4));
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(4));
 
       final highestScore = qualityAnalyzer.evaluatedScores.reduce(
         (a, b) => a > b ? a : b,
@@ -305,6 +305,43 @@ void main() {
 
       expect(scheduledTaskBlocks, isNotEmpty);
       expect(scheduledTaskBlocks.first.taskId, 'low');
+    });
+    test('considers effective priority when deadlines are not urgent', () {
+      final optimizer = ScheduleOptimizer();
+
+      final start = DateTime(2026, 10, 10, 9, 0);
+      final end = DateTime(2026, 10, 10, 13, 0);
+
+      final tasks = [
+        Task(
+          id: 'ict',
+          title: 'ICT assignment',
+          priority: TaskPriority.low,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 10, 15, 9, 0),
+          createdAt: start,
+        ),
+        Task(
+          id: 'physics',
+          title: 'Physics revision',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ];
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      final scheduledBlocks =
+          result.blocks.where((block) => !block.isBreak).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(scheduledBlocks, isNotEmpty);
+      expect(scheduledBlocks.first.taskId, 'physics');
     });
   });
 }
