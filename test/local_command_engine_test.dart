@@ -2158,6 +2158,106 @@ void main() {
         expect(response, contains('Complete project'));
         expect(response, isNot(contains('Finish assignment')));
       });
+
+      test('recommends the urgent task over a low-priority task', () async {
+        await engine.respondTo(
+          'Create a task called Organize my desk low priority',
+        );
+
+        await engine.respondTo(
+          'Create a task called Finish Physics assignment urgent',
+        );
+
+        final response = await engine.respondTo('What should I work on next?');
+
+        expect(response, contains('Finish Physics assignment'));
+      });
+      test(
+        'considers overdue deadlines when recommending the next task',
+        () async {
+          final now = DateTime.now();
+
+          await repository.addTask(
+            Task(
+              id: 'overdue-high',
+              title: 'Submit overdue Physics assignment',
+              priority: TaskPriority.high,
+              status: TaskStatus.pending,
+              deadline: now.subtract(const Duration(days: 1)),
+              estimatedMinutes: 30,
+              createdAt: now.subtract(const Duration(days: 2)),
+            ),
+          );
+
+          await repository.addTask(
+            Task(
+              id: 'urgent-no-deadline',
+              title: 'Organize study desk',
+              priority: TaskPriority.urgent,
+              status: TaskStatus.pending,
+              estimatedMinutes: 20,
+              createdAt: now,
+            ),
+          );
+
+          final response = await engine.respondTo(
+            'What should I work on next?',
+          );
+
+          expect(response, contains('Submit overdue Physics assignment'));
+        },
+      );
+      test('does not recommend completed overdue tasks', () async {
+        final now = DateTime.now();
+
+        await repository.addTask(
+          Task(
+            id: 'completed-overdue',
+            title: 'Completed Physics assignment',
+            priority: TaskPriority.high,
+            status: TaskStatus.completed,
+            deadline: now.subtract(const Duration(days: 1)),
+            estimatedMinutes: 30,
+            createdAt: now.subtract(const Duration(days: 2)),
+          ),
+        );
+
+        await repository.addTask(
+          Task(
+            id: 'pending-task',
+            title: 'Study Mathematics',
+            priority: TaskPriority.medium,
+            status: TaskStatus.pending,
+            estimatedMinutes: 40,
+            createdAt: now,
+          ),
+        );
+
+        final response = await engine.respondTo('What should I work on next?');
+
+        expect(response, contains('Study Mathematics'));
+        expect(response, isNot(contains('Completed Physics assignment')));
+      });
+      test('explains when the recommended task is overdue', () async {
+        final now = DateTime.now();
+
+        await repository.addTask(
+          Task(
+            id: 'overdue-task',
+            title: 'Submit Physics assignment',
+            priority: TaskPriority.high,
+            status: TaskStatus.pending,
+            deadline: now.subtract(const Duration(days: 1)),
+            estimatedMinutes: 30,
+            createdAt: now.subtract(const Duration(days: 2)),
+          ),
+        );
+
+        final response = await engine.respondTo('What should I work on next?');
+
+        expect(response, contains('Submit Physics assignment'));
+        expect(response.toLowerCase(), contains('overdue'));
+      });
     });
   });
 }

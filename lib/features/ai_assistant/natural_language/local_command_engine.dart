@@ -908,7 +908,6 @@ class LocalCommandEngine {
     }
 
     final task = tasks.first;
-
     final deadlineText = task.deadline == null
         ? ''
         : ' Its deadline is ${task.deadline!.toLocal()}.';
@@ -1438,8 +1437,15 @@ class LocalCommandEngine {
     }
 
     final task = tasks.first;
+    final now = DateTime.now();
+
+    final isOverdue = task.deadline != null && task.deadline!.isBefore(now);
+
     final deadlineText = task.deadline == null
         ? ''
+        : isOverdue
+        ? ' This task is overdue. Its deadline was '
+              '${task.deadline!.toLocal()}.'
         : ' Its deadline is ${task.deadline!.toLocal()}.';
 
     return 'I recommend starting with "${task.title}". '
@@ -1479,6 +1485,19 @@ class LocalCommandEngine {
   }
 
   int _compareTasks(Task a, Task b) {
+    final now = DateTime.now();
+
+    final aIsOverdue = a.deadline != null && a.deadline!.isBefore(now);
+
+    final bIsOverdue = b.deadline != null && b.deadline!.isBefore(now);
+
+    if (aIsOverdue && !bIsOverdue) {
+      return -1;
+    }
+
+    if (!aIsOverdue && bIsOverdue) {
+      return 1;
+    }
     int priorityRank(TaskPriority priority) {
       switch (priority) {
         case TaskPriority.urgent:
