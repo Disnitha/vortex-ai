@@ -486,20 +486,31 @@ class LocalCommandEngine {
       );
     }
 
+    final priorityListMatch = RegExp(
+      r'^(?:which|what)\s+(?:of\s+)?(?:my\s+)?tasks\s+'
+      r'(?:are|have)\s+(low|medium|high|urgent)'
+      r'(?:\s+priority)?[?!.]?$',
+      caseSensitive: false,
+    ).firstMatch(text);
+
+    if (priorityListMatch != null) {
+      return _listTasksByPriority(priorityListMatch.group(1)!.toLowerCase());
+    }
+
     final priorityMatch =
         RegExp(
-          r'^(?:please\s+)?(?:set|change)\s+(.+?)\s+'
+          r'^(?:please\s+)?(?:set|change)\s+(?:my\s+)?(.+?)\s+'
           r'(?:to|as)\s+(low|medium|high|urgent)'
           r'(?:\s+priority)?[.!]?$',
           caseSensitive: false,
         ).firstMatch(text) ??
         RegExp(
-          r'^(?:please\s+)?make\s+(.+?)\s+'
-          r'(low|medium|high|urgent)\s+priority[.!]?$',
+          r'^(?:please\s+)?make\s+(?:my\s+)?(.+?)\s+'
+          r'(low|medium|high|urgent)(?:\s+priority)?[.!]?$',
           caseSensitive: false,
         ).firstMatch(text) ??
         RegExp(
-          r'^(?:please\s+)?give\s+(.+?)\s+'
+          r'^(?:please\s+)?give\s+(?:my\s+)?(.+?)\s+'
           r'(low|medium|high|urgent)\s+priority[.!]?$',
           caseSensitive: false,
         ).firstMatch(text);
@@ -1203,6 +1214,20 @@ class LocalCommandEngine {
     await _taskRepository.updateTask(task.copyWith(priority: priority));
 
     return 'Updated "${task.title}" to ${priority.name} priority.';
+  }
+
+  Future<String> _listTasksByPriority(String priorityName) async {
+    final matchingTasks = _taskRepository.tasks
+        .where((task) => task.priority.name == priorityName)
+        .toList();
+
+    if (matchingTasks.isEmpty) {
+      return 'You do not have any $priorityName priority tasks.';
+    }
+
+    final taskList = matchingTasks.map((task) => '• ${task.title}').join('\n');
+
+    return 'Your $priorityName priority tasks:\n$taskList';
   }
 
   Future<String> _removeTaskDeadline(String title) async {

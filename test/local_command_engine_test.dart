@@ -2059,5 +2059,71 @@ void main() {
       expect(repository.tasks.single.title, 'Study ICT');
       expect(repository.tasks.single.priority, TaskPriority.medium);
     });
+    test('supports making a task urgent without saying priority', () async {
+      await repository.addTask(
+        Task(
+          id: 'priority-urgent-plain',
+          title: 'Physics Revision',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Make my Physics revision urgent');
+
+      expect(reply, contains('urgent priority'));
+      expect(
+        repository.tasks
+            .firstWhere((task) => task.id == 'priority-urgent-plain')
+            .priority,
+        TaskPriority.urgent,
+      );
+    });
+
+    test('supports setting a task to high priority with my phrasing', () async {
+      await repository.addTask(
+        Task(
+          id: 'priority-high-my',
+          title: 'ICT Assignment',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo(
+        'Set my ICT assignment to high priority',
+      );
+
+      expect(reply, contains('high priority'));
+      expect(
+        repository.tasks
+            .firstWhere((task) => task.id == 'priority-high-my')
+            .priority,
+        TaskPriority.high,
+      );
+    });
+
+    test('lists tasks with urgent priority', () async {
+      await repository.addTask(
+        Task(
+          id: 'priority-list-urgent',
+          title: 'Finish Physics',
+          priority: TaskPriority.urgent,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      await repository.addTask(
+        Task(
+          id: 'priority-list-medium',
+          title: 'Read ICT',
+          priority: TaskPriority.medium,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final reply = await engine.respondTo('Which of my tasks are urgent?');
+
+      expect(reply, contains('Finish Physics'));
+      expect(reply, isNot(contains('Read ICT')));
+    });
   });
 }
