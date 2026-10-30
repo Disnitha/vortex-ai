@@ -484,5 +484,38 @@ void main() {
         );
       },
     );
+    test('penalizes schedules that leave urgent tasks unscheduled', () {
+      final urgentTask = Task(
+        id: 'urgent',
+        title: 'Finish Physics assignment',
+        priority: TaskPriority.urgent,
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final lowTask = Task(
+        id: 'low',
+        title: 'Organize desk',
+        priority: TaskPriority.low,
+        estimatedMinutes: 60,
+        createdAt: DateTime(2026, 10, 5),
+      );
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: [urgentTask, lowTask],
+        scheduledBlocks: [
+          TimeBlock(
+            id: 'low_block',
+            taskId: 'low',
+            startTime: DateTime(2026, 10, 5, 9, 0),
+            endTime: DateTime(2026, 10, 5, 10, 0),
+          ),
+        ],
+        availableStart: DateTime(2026, 10, 5, 9, 0),
+        availableEnd: DateTime(2026, 10, 5, 11, 0),
+      );
+
+      expect(result.priorityFulfilment, lessThan(100));
+    });
   });
 }

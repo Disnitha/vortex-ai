@@ -162,7 +162,7 @@ class ScheduleQualityAnalyzer {
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
   ) {
-    final scheduledTasks = <Task>[];
+    final taskStartTimes = <String, DateTime>{};
 
     for (final task in tasks) {
       final taskBlocks = scheduledBlocks
@@ -173,21 +173,9 @@ class ScheduleQualityAnalyzer {
         continue;
       }
 
-      taskBlocks.sort((a, b) => a.startTime.compareTo(b.startTime));
-
-      scheduledTasks.add(task);
-    }
-
-    if (scheduledTasks.length < 2) {
-      return 100;
-    }
-
-    final taskStartTimes = <String, DateTime>{};
-
-    for (final task in scheduledTasks) {
-      final firstBlock = scheduledBlocks
-          .where((block) => block.taskId == task.id && !block.isBreak)
-          .reduce((a, b) => a.startTime.isBefore(b.startTime) ? a : b);
+      final firstBlock = taskBlocks.reduce(
+        (a, b) => a.startTime.isBefore(b.startTime) ? a : b,
+      );
 
       taskStartTimes[task.id] = firstBlock.startTime;
     }
@@ -195,10 +183,10 @@ class ScheduleQualityAnalyzer {
     var totalPairs = 0;
     var correctlyOrderedPairs = 0;
 
-    for (var i = 0; i < scheduledTasks.length; i++) {
-      for (var j = i + 1; j < scheduledTasks.length; j++) {
-        final firstTask = scheduledTasks[i];
-        final secondTask = scheduledTasks[j];
+    for (var i = 0; i < tasks.length; i++) {
+      for (var j = i + 1; j < tasks.length; j++) {
+        final firstTask = tasks[i];
+        final secondTask = tasks[j];
 
         if (firstTask.priority == secondTask.priority) {
           continue;
@@ -209,11 +197,22 @@ class ScheduleQualityAnalyzer {
         final firstHasHigherPriority =
             firstTask.priority.index > secondTask.priority.index;
 
-        final firstStartsEarlier = taskStartTimes[firstTask.id]!.isBefore(
-          taskStartTimes[secondTask.id]!,
-        );
+        final higherPriorityTask = firstHasHigherPriority
+            ? firstTask
+            : secondTask;
 
-        if (firstHasHigherPriority == firstStartsEarlier) {
+        final lowerPriorityTask = firstHasHigherPriority
+            ? secondTask
+            : firstTask;
+
+        final higherStart = taskStartTimes[higherPriorityTask.id];
+        final lowerStart = taskStartTimes[lowerPriorityTask.id];
+
+        if (higherStart == null) {
+          continue;
+        }
+
+        if (lowerStart == null || higherStart.isBefore(lowerStart)) {
           correctlyOrderedPairs++;
         }
       }
