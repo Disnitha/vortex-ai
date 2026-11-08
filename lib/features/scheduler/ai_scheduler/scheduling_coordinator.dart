@@ -1,4 +1,3 @@
-
 import '../../../core/services/interval_settings_repository.dart';
 import '../../../models/scheduled_task.dart';
 import '../../../models/task.dart';
@@ -11,9 +10,8 @@ class SchedulingCoordinator {
   SchedulingCoordinator({
     AiScheduler? scheduler,
     TimeBlockingEngine? timeBlockingEngine,
-  })  : _scheduler = scheduler ?? const AiScheduler(),
-        _timeBlockingEngine =
-            timeBlockingEngine ?? TimeBlockingEngine();
+  }) : _scheduler = scheduler ?? const AiScheduler(),
+       _timeBlockingEngine = timeBlockingEngine ?? TimeBlockingEngine();
 
   final IntervalEngine _intervalEngine = const IntervalEngine();
   final AiScheduler _scheduler;
@@ -48,6 +46,9 @@ class SchedulingCoordinator {
         remainingTasks: remainingTasks,
         lastTaskDuration: lastTaskDuration,
         preserveTaskOrder: preserveTaskOrder,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        scheduledBlocks: scheduledBlocks,
       );
 
       if (task == null) break;
@@ -62,8 +63,7 @@ class SchedulingCoordinator {
         );
 
         if (block == null ||
-            (task.deadline != null &&
-                block.endTime.isAfter(task.deadline!))) {
+            (task.deadline != null && block.endTime.isAfter(task.deadline!))) {
           continue;
         }
 
@@ -102,8 +102,7 @@ class SchedulingCoordinator {
         );
 
         if (block == null ||
-            (task.deadline != null &&
-                block.endTime.isAfter(task.deadline!))) {
+            (task.deadline != null && block.endTime.isAfter(task.deadline!))) {
           break;
         }
 
@@ -145,11 +144,11 @@ class SchedulingCoordinator {
         );
 
         if (breakSlot == null ||
-              (task.deadline != null &&
+            (task.deadline != null &&
                 breakSlot.endTime.isAfter(task.deadline!))) {
           break;
         }
-    
+
         final breakBlock = TimeBlock(
           id: 'break_${breakSlot.startTime.millisecondsSinceEpoch}',
           taskId: '',
@@ -159,7 +158,7 @@ class SchedulingCoordinator {
               ? ScheduledBlockType.longBreak
               : ScheduledBlockType.shortBreak,
         );
-        
+
         taskBlocks.add(breakBlock);
         completedSessions++;
         segmentStart = breakBlock.endTime;
@@ -178,33 +177,100 @@ class SchedulingCoordinator {
     required List<Task> remainingTasks,
     required int? lastTaskDuration,
     required bool preserveTaskOrder,
+    required DateTime availableStart,
+    required DateTime availableEnd,
+    required List<TimeBlock> scheduledBlocks,
   }) {
     if (remainingTasks.isEmpty) return null;
     if (preserveTaskOrder) return remainingTasks.first;
 
-    final deadlineTasks =
-        remainingTasks.where((task) => task.deadline != null).toList();
+    Task? bestTask;
+    var bestScore = -1;
+    DateTime? bestProjectedEnd;
 
-    if (deadlineTasks.isNotEmpty) {
-      deadlineTasks.sort(
-        (a, b) => a.deadline!.compareTo(b.deadline!),
+    for (final task in remainingTasks) {
+      final projectedBlock = _timeBlockingEngine.findAvailableSlot(
+        task: task,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        existingBlocks: scheduledBlocks,
       );
-      return deadlineTasks.first;
-    }
 
-    if (lastTaskDuration != null && lastTaskDuration >= 90) {
-      final shorterTasks = remainingTasks
-          .where((task) => task.estimatedMinutes < lastTaskDuration)
-          .toList();
+      final projectedEnd = projectedBlock?.endTime;
 
-      if (shorterTasks.isNotEmpty) {
-        shorterTasks.sort(
-          (a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes),
-        );
-        return shorterTasks.first;
+      var score = task.priority.index;
+
+      if (task.deadline != null && projectedEnd != null) {
+        final slack = task.deadline!.difference(projectedEnd);
+
+        if (!slack.isNegative) {
+          if (slack <= const Duration(hours: 1)) {
+            score += 4;
+          } else if (slack <= const Duration(hours: 6)) {
+            score += 3;
+          } else if (slack <= const Duration(hours: 24)) {
+            score += 2;
+          } else if (slack <= const Duration(hours: 72)) {
+            score += 1;
+          }
+        }
+      }
+
+      if (bestTask == null ||
+          score > bestScore ||
+          (score == bestScore &&
+              projectedEnd != null &&
+              (bestProjectedEnd == null ||
+                  projectedEnd.isBefore(bestProjectedEnd)))) {
+        bestTask = task;
+        bestScore = score;
+        bestProjectedEnd = projectedEnd;
       }
     }
 
-    return remainingTasks.first;
+    if (bestTask == null) return null;
+
+    if (lastTaskDuration != null && lastTaskDuration >= 90) {
+      final equallyScoredShorterTasks = remainingTasks.where((task) {
+        if (task.estimatedMinutes >= lastTaskDuration) return false;
+
+        final block = _timeBlockingEngine.findAvailableSlot(
+          task: task,
+          availableStart: availableStart,
+          availableEnd: availableEnd,
+          existingBlocks: scheduledBlocks,
+        );
+
+        final end = block?.endTime;
+        var score = task.priority.index;
+
+        if (task.deadline != null && end != null) {
+          final slack = task.deadline!.difference(end);
+
+          if (!slack.isNegative) {
+            if (slack <= const Duration(hours: 1)) {
+              score += 4;
+            } else if (slack <= const Duration(hours: 6)) {
+              score += 3;
+            } else if (slack <= const Duration(hours: 24)) {
+              score += 2;
+            } else if (slack <= const Duration(hours: 72)) {
+              score += 1;
+            }
+          }
+        }
+
+        return score == bestScore;
+      }).toList();
+
+      if (equallyScoredShorterTasks.isNotEmpty) {
+        equallyScoredShorterTasks.sort(
+          (a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes),
+        );
+        return equallyScoredShorterTasks.first;
+      }
+    }
+
+    return bestTask;
   }
 }

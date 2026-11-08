@@ -27,32 +27,6 @@ class ScheduleOptimizer {
   final SchedulingCoordinator _coordinator;
   final ScheduleQualityAnalyzer _qualityAnalyzer;
 
-  int _calculateEffectivePriority(Task task, DateTime availableStart) {
-    var score = task.priority.index;
-
-    if (task.deadline == null) {
-      return score;
-    }
-
-    final estimatedCompletion = availableStart.add(
-      Duration(minutes: task.estimatedMinutes),
-    );
-
-    final slack = task.deadline!.difference(estimatedCompletion);
-
-    if (slack <= const Duration(hours: 1)) {
-      score += 4;
-    } else if (slack <= const Duration(hours: 6)) {
-      score += 3;
-    } else if (slack <= const Duration(hours: 24)) {
-      score += 2;
-    } else if (slack <= const Duration(hours: 72)) {
-      score += 1;
-    }
-
-    return score;
-  }
-
   ScheduleOptimizationResult optimize({
     required List<Task> tasks,
     required DateTime availableStart,
@@ -103,18 +77,19 @@ class ScheduleOptimizer {
       ),
     );
 
-    // Candidate 4: deadline-aware priority first.
-    final deadlineAwareTasks = [...tasks]
+    // Candidate 4: earliest deadline first.
+    final earliestDeadlineTasks = [...tasks]
       ..sort((a, b) {
-        final aScore = _calculateEffectivePriority(a, availableStart);
-        final bScore = _calculateEffectivePriority(b, availableStart);
+        if (a.deadline == null && b.deadline == null) return 0;
+        if (a.deadline == null) return 1;
+        if (b.deadline == null) return -1;
 
-        return bScore.compareTo(aScore);
+        return a.deadline!.compareTo(b.deadline!);
       });
 
     candidates.add(
       _coordinator.generateSchedule(
-        tasks: deadlineAwareTasks,
+        tasks: earliestDeadlineTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,

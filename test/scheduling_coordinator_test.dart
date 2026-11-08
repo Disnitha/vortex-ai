@@ -214,6 +214,41 @@ void main() {
       }
     });
 
+    test('prioritizes urgent tasks over tasks with distant deadlines', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final tasks = [
+        Task(
+          id: 'ict',
+          title: 'ICT assignment',
+          priority: TaskPriority.low,
+          estimatedMinutes: 60,
+          deadline: DateTime(2026, 9, 28, 8, 0),
+          createdAt: start,
+        ),
+        Task(
+          id: 'physics',
+          title: 'Physics revision',
+          priority: TaskPriority.urgent,
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ];
+
+      final result = coordinator.generateSchedule(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(workBlocks, hasLength(2));
+      expect(workBlocks.first.taskId, 'physics');
+    });
+
     test('respects urgent deadline over workload preference', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 13, 0);
