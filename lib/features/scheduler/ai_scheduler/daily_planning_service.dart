@@ -18,10 +18,6 @@ class DailyPlanningService {
       return [];
     }
 
-    if (!availableStart.isBefore(availableEnd)) {
-      return [];
-    }
-
     return _coordinator.generateSchedule(
       tasks: tasks,
       availableStart: availableStart,
