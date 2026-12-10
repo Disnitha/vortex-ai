@@ -1,4 +1,5 @@
 import '../../../core/services/interval_settings_repository.dart';
+import '../../../models/interval_settings.dart';
 import '../../../models/scheduled_task.dart';
 import '../../../models/task.dart';
 import '../time_blocking/time_block.dart';
@@ -28,6 +29,10 @@ class SchedulingCoordinator {
     List<TimeBlock> existingBlocks = const [],
     bool preserveTaskOrder = false,
   }) {
+    if (!availableEnd.isAfter(availableStart)) {
+      return [...existingBlocks];
+    }
+
     final settings = _intervalSettingsRepository.settings;
     final shouldAddBreaks = enableBreaks && settings.breaksEnabled;
 
@@ -57,6 +62,9 @@ class SchedulingCoordinator {
         availableStart: availableStart,
         availableEnd: availableEnd,
         scheduledBlocks: scheduledBlocks,
+        enableBreaks: shouldAddBreaks,
+        settings: settings,
+        completedSessions: completedSessions,
       );
 
       if (task == null) break;
@@ -77,6 +85,10 @@ class SchedulingCoordinator {
 
         scheduledBlocks.add(block);
         lastTaskDuration = task.estimatedMinutes;
+        continue;
+      }
+
+      if (task.estimatedMinutes <= 0) {
         continue;
       }
 
@@ -107,7 +119,7 @@ class SchedulingCoordinator {
           task: sessionTask,
           availableStart: segmentStart,
           availableEnd: availableEnd,
-          existingBlocks: scheduledBlocks,
+          existingBlocks: [...scheduledBlocks, ...taskBlocks],
         );
 
         if (block == null ||
@@ -118,21 +130,29 @@ class SchedulingCoordinator {
         final sessionBlock = block.copyWith(
           id: '${task.id}_${block.startTime.millisecondsSinceEpoch}',
         );
+
         taskBlocks.add(sessionBlock);
         taskWasScheduled = true;
         remainingWorkMinutes -= sessionMinutes;
         segmentStart = sessionBlock.endTime;
 
-        if (remainingWorkMinutes <= 0) break;
+        // Every completed work session advances the interval counter,
+        // including the final session of this task.
+        taskCompletedSessions++;
+
+        // Do not add a break after the final work session of this task.
+        if (remainingWorkMinutes <= 0) {
+          break;
+        }
 
         final isLongBreak =
-            (taskCompletedSessions + 1) % settings.sessionsBeforeLongBreak == 0;
+            taskCompletedSessions % settings.sessionsBeforeLongBreak == 0;
+
         final breakMinutes = isLongBreak
             ? settings.longBreakMinutes
             : settings.shortBreakMinutes;
 
         if (breakMinutes <= 0) {
-          taskCompletedSessions++;
           continue;
         }
 
@@ -169,10 +189,10 @@ class SchedulingCoordinator {
         );
 
         taskBlocks.add(breakBlock);
-        taskCompletedSessions++;
         segmentStart = breakBlock.endTime;
       }
 
+      // Keep the task's work and breaks only when all its work is scheduled.
       if (taskWasScheduled && remainingWorkMinutes <= 0) {
         scheduledBlocks.addAll(taskBlocks);
         completedSessions = taskCompletedSessions;
@@ -190,6 +210,9 @@ class SchedulingCoordinator {
     required DateTime availableStart,
     required DateTime availableEnd,
     required List<TimeBlock> scheduledBlocks,
+    required bool enableBreaks,
+    required IntervalSettings settings,
+    required int completedSessions,
   }) {
     if (remainingTasks.isEmpty) return null;
     if (preserveTaskOrder) return remainingTasks.first;
@@ -199,31 +222,23 @@ class SchedulingCoordinator {
     DateTime? bestProjectedEnd;
 
     for (final task in remainingTasks) {
-      final projectedBlock = _timeBlockingEngine.findAvailableSlot(
+      final projectedEnd = _projectTaskEndTime(
         task: task,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: scheduledBlocks,
+        enableBreaks: enableBreaks,
+        settings: settings,
+        completedSessions: completedSessions,
       );
-
-      final projectedEnd = projectedBlock?.endTime;
 
       var score = task.priority.index;
 
       if (task.deadline != null && projectedEnd != null) {
-        final slack = task.deadline!.difference(projectedEnd);
-
-        if (!slack.isNegative) {
-          if (slack <= const Duration(hours: 1)) {
-            score += 4;
-          } else if (slack <= const Duration(hours: 6)) {
-            score += 3;
-          } else if (slack <= const Duration(hours: 24)) {
-            score += 2;
-          } else if (slack <= const Duration(hours: 72)) {
-            score += 1;
-          }
-        }
+        score += _deadlineUrgencyBonus(
+          deadline: task.deadline!,
+          projectedEnd: projectedEnd,
+        );
       }
 
       if (bestTask == null ||
@@ -244,30 +259,23 @@ class SchedulingCoordinator {
       final equallyScoredShorterTasks = remainingTasks.where((task) {
         if (task.estimatedMinutes >= lastTaskDuration) return false;
 
-        final block = _timeBlockingEngine.findAvailableSlot(
+        final projectedEnd = _projectTaskEndTime(
           task: task,
           availableStart: availableStart,
           availableEnd: availableEnd,
           existingBlocks: scheduledBlocks,
+          enableBreaks: enableBreaks,
+          settings: settings,
+          completedSessions: completedSessions,
         );
 
-        final end = block?.endTime;
         var score = task.priority.index;
 
-        if (task.deadline != null && end != null) {
-          final slack = task.deadline!.difference(end);
-
-          if (!slack.isNegative) {
-            if (slack <= const Duration(hours: 1)) {
-              score += 4;
-            } else if (slack <= const Duration(hours: 6)) {
-              score += 3;
-            } else if (slack <= const Duration(hours: 24)) {
-              score += 2;
-            } else if (slack <= const Duration(hours: 72)) {
-              score += 1;
-            }
-          }
+        if (task.deadline != null && projectedEnd != null) {
+          score += _deadlineUrgencyBonus(
+            deadline: task.deadline!,
+            projectedEnd: projectedEnd,
+          );
         }
 
         return score == bestScore;
@@ -282,5 +290,151 @@ class SchedulingCoordinator {
     }
 
     return bestTask;
+  }
+
+  DateTime? _projectTaskEndTime({
+    required Task task,
+    required DateTime availableStart,
+    required DateTime availableEnd,
+    required List<TimeBlock> existingBlocks,
+    required bool enableBreaks,
+    required IntervalSettings settings,
+    required int completedSessions,
+  }) {
+    if (task.estimatedMinutes <= 0) return null;
+
+    if (!enableBreaks) {
+      final block = _timeBlockingEngine.findAvailableSlot(
+        task: task,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
+      );
+
+      if (block == null ||
+          (task.deadline != null && block.endTime.isAfter(task.deadline!))) {
+        return null;
+      }
+
+      return block.endTime;
+    }
+
+    var remainingWorkMinutes = task.estimatedMinutes;
+    var segmentStart = availableStart;
+    var projectedSessions = completedSessions;
+    final projectedBlocks = <TimeBlock>[];
+
+    while (remainingWorkMinutes > 0) {
+      final sessionMinutes = _intervalEngine.nextWorkSessionMinutes(
+        remainingWorkMinutes: remainingWorkMinutes,
+        settings: settings,
+      );
+
+      final sessionTask = Task(
+        id: task.id,
+        title: task.title,
+        estimatedMinutes: sessionMinutes,
+        priority: task.priority,
+        createdAt: task.createdAt,
+        deadline: task.deadline,
+        category: task.category,
+        status: task.status,
+      );
+
+      final block = _timeBlockingEngine.findAvailableSlot(
+        task: sessionTask,
+        availableStart: segmentStart,
+        availableEnd: availableEnd,
+        existingBlocks: [...existingBlocks, ...projectedBlocks],
+      );
+
+      if (block == null ||
+          (task.deadline != null && block.endTime.isAfter(task.deadline!))) {
+        return null;
+      }
+
+      final sessionBlock = block.copyWith(
+        id: '${task.id}_${block.startTime.millisecondsSinceEpoch}',
+      );
+
+      projectedBlocks.add(sessionBlock);
+      remainingWorkMinutes -= sessionMinutes;
+      segmentStart = sessionBlock.endTime;
+      projectedSessions++;
+
+      if (remainingWorkMinutes <= 0) {
+        return sessionBlock.endTime;
+      }
+
+      final isLongBreak =
+          projectedSessions % settings.sessionsBeforeLongBreak == 0;
+
+      final breakMinutes = isLongBreak
+          ? settings.longBreakMinutes
+          : settings.shortBreakMinutes;
+
+      if (breakMinutes <= 0) {
+        continue;
+      }
+
+      final breakStart = sessionBlock.endTime;
+
+      final breakTask = Task(
+        id: 'projected_break_${breakStart.millisecondsSinceEpoch}',
+        title: 'Break',
+        estimatedMinutes: breakMinutes,
+        createdAt: breakStart,
+      );
+
+      final breakSlot = _timeBlockingEngine.findAvailableSlot(
+        task: breakTask,
+        availableStart: breakStart,
+        availableEnd: availableEnd,
+        existingBlocks: [...existingBlocks, ...projectedBlocks],
+      );
+
+      if (breakSlot == null ||
+          (task.deadline != null &&
+              breakSlot.endTime.isAfter(task.deadline!))) {
+        return null;
+      }
+
+      projectedBlocks.add(
+        TimeBlock(
+          id: 'projected_break_${breakSlot.startTime.millisecondsSinceEpoch}',
+          taskId: '',
+          startTime: breakSlot.startTime,
+          endTime: breakSlot.endTime,
+          blockType: isLongBreak
+              ? ScheduledBlockType.longBreak
+              : ScheduledBlockType.shortBreak,
+        ),
+      );
+
+      segmentStart = breakSlot.endTime;
+    }
+
+    return null;
+  }
+
+  int _deadlineUrgencyBonus({
+    required DateTime deadline,
+    required DateTime projectedEnd,
+  }) {
+    final slack = deadline.difference(projectedEnd);
+
+    if (slack.isNegative) return 0;
+
+    if (slack <= const Duration(hours: 1)) {
+      return 4;
+    } else if (slack <= const Duration(hours: 6)) {
+      return 3;
+    } else if (slack <= const Duration(hours: 24)) {
+      return 2;
+    } else if (slack <= const Duration(hours: 72)) {
+      return 1;
+    }
+
+    return 0;
   }
 }

@@ -1512,5 +1512,105 @@ void main() {
       expect(workBlocks, isNotEmpty);
       expect(workBlocks.last.endTime, deadline);
     });
+
+    test('counts final work sessions when calculating long-break timing', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 13, 0);
+
+      final tasks = [
+        Task(
+          id: 'first-task',
+          title: 'First task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+        Task(
+          id: 'second-task',
+          title: 'Second task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+        Task(
+          id: 'third-task',
+          title: 'Third task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ];
+
+      final result = coordinator.generateSchedule(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+        preserveTaskOrder: true,
+      );
+
+      final breaks = result.where((block) => block.isBreak).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(
+        breaks.map((block) => block.blockType).toList(),
+        [
+          ScheduledBlockType.shortBreak,
+          ScheduledBlockType.longBreak,
+          ScheduledBlockType.shortBreak,
+        ],
+        reason:
+            'Completed final sessions must count toward the long-break cycle.',
+      );
+    });
+
+    test(
+      'uses break-aware projected completion times when prioritizing tasks',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 13, 0);
+
+        final longerHighPriorityTask = Task(
+          id: 'high-priority-task',
+          title: 'High priority task',
+          estimatedMinutes: 100,
+          priority: TaskPriority.high,
+          deadline: DateTime(2026, 9, 23, 10, 45),
+          createdAt: start,
+        );
+
+        final shorterMediumPriorityTask = Task(
+          id: 'medium-priority-task',
+          title: 'Medium priority task',
+          estimatedMinutes: 60,
+          priority: TaskPriority.medium,
+          deadline: DateTime(2026, 9, 23, 9, 50),
+          createdAt: start,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [longerHighPriorityTask, shorterMediumPriorityTask],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: true,
+        );
+
+        final workBlocks = result.where((block) => !block.isBreak).toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+        expect(workBlocks, isNotEmpty);
+        expect(
+          workBlocks.first.taskId,
+          longerHighPriorityTask.id,
+          reason:
+              'The high-priority task becomes more urgent after accounting '
+              'for its required break.',
+        );
+
+        expect(
+          workBlocks
+              .where((block) => block.taskId == longerHighPriorityTask.id)
+              .fold<int>(0, (total, block) => total + block.duration.inMinutes),
+          100,
+        );
+      },
+    );
   });
 }
