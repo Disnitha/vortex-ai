@@ -92,10 +92,12 @@ class ScheduleGenerationService {
         )
         .map((task) {
           final alreadyScheduledMinutes = _calculateScheduledWorkMinutes(
-            protectedBlocks
-                .where((block) => block.taskId == task.id && !block.isBreak)
-                .toList(),
-          );
+  protectedBlocks
+      .where((block) => block.taskId == task.id && !block.isBreak)
+      .toList(),
+  availableStart: availableStart,
+  availableEnd: availableEnd,
+);
 
           final remainingMinutes =
               task.estimatedMinutes - alreadyScheduledMinutes;
@@ -136,32 +138,51 @@ class ScheduleGenerationService {
     );
   }
 
-  int _calculateScheduledWorkMinutes(List<TimeBlock> blocks) {
-    if (blocks.isEmpty) return 0;
+  int _calculateScheduledWorkMinutes(
+  List<TimeBlock> blocks, {
+  required DateTime availableStart,
+  required DateTime availableEnd,
+}) {
+  final intervals = blocks
+      .map((block) {
+        final start = block.startTime.isBefore(availableStart)
+            ? availableStart
+            : block.startTime;
 
-    final sortedBlocks = [...blocks]
-      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+        final end = block.endTime.isAfter(availableEnd)
+            ? availableEnd
+            : block.endTime;
 
-    var currentStart = sortedBlocks.first.startTime;
-    var currentEnd = sortedBlocks.first.endTime;
-    var totalMinutes = 0;
+        return (start: start, end: end);
+      })
+      .where((block) => block.end.isAfter(block.start))
+      .toList()
+    ..sort((a, b) => a.start.compareTo(b.start));
 
-    for (final block in sortedBlocks.skip(1)) {
-      if (!block.startTime.isAfter(currentEnd)) {
-        if (block.endTime.isAfter(currentEnd)) {
-          currentEnd = block.endTime;
-        }
-      } else {
-        totalMinutes += currentEnd.difference(currentStart).inMinutes;
-        currentStart = block.startTime;
-        currentEnd = block.endTime;
-      }
-    }
-
-    totalMinutes += currentEnd.difference(currentStart).inMinutes;
-
-    return totalMinutes;
+  if (intervals.isEmpty) {
+    return 0;
   }
+
+  var totalMinutes = 0;
+  var occupiedStart = intervals.first.start;
+  var occupiedEnd = intervals.first.end;
+
+  for (final block in intervals.skip(1)) {
+    if (!block.start.isAfter(occupiedEnd)) {
+      if (block.end.isAfter(occupiedEnd)) {
+        occupiedEnd = block.end;
+      }
+    } else {
+      totalMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+      occupiedStart = block.start;
+      occupiedEnd = block.end;
+    }
+  }
+
+  totalMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+
+  return totalMinutes;
+}
 
   Future<TimeBlock?> scheduleTaskAutomatically({
     required Task task,
