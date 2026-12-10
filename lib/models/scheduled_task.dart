@@ -1,9 +1,4 @@
-
-enum ScheduledBlockType {
-  task,
-  shortBreak,
-  longBreak,
-}
+enum ScheduledBlockType { task, shortBreak, longBreak }
 
 class ScheduledTask {
   final String id;

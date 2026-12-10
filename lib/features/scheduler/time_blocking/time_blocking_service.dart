@@ -1,4 +1,5 @@
 import '../../../core/services/schedule_repository.dart';
+import '../../../models/scheduled_task.dart';
 import '../../../models/task.dart';
 import 'time_block.dart';
 import 'time_blocking_engine.dart';
@@ -15,21 +16,41 @@ class TimeBlockingService {
     required DateTime availableStart,
     required DateTime availableEnd,
   }) async {
-    final existingScheduledTasks =
-        ScheduleRepository.instance.getScheduledTasksForDate(
-      availableStart,
+    // Only pending and in-progress tasks can use normal scheduling.
+    if (task.status != TaskStatus.pending &&
+        task.status != TaskStatus.inProgress) {
+      return null;
+    }
+
+    // Collect scheduled tasks across the entire available date range.
+    final existingScheduledTasks = <String, ScheduledTask>{};
+
+    var currentDate = DateTime(
+      availableStart.year,
+      availableStart.month,
+      availableStart.day,
     );
 
-    final existingBlocks = existingScheduledTasks.map(
-      (scheduledTask) {
-        return TimeBlock(
-          id: scheduledTask.id,
-          taskId: scheduledTask.taskId,
-          startTime: scheduledTask.startTime,
-          endTime: scheduledTask.endTime,
-        );
-      },
-    ).toList();
+    while (!currentDate.isAfter(availableEnd)) {
+      final scheduledTasks = ScheduleRepository.instance
+          .getScheduledTasksForDate(currentDate);
+
+      for (final scheduledTask in scheduledTasks) {
+        existingScheduledTasks[scheduledTask.id] = scheduledTask;
+      }
+
+      currentDate = currentDate.add(const Duration(days: 1));
+    }
+
+    final existingBlocks = existingScheduledTasks.values.map((scheduledTask) {
+      return TimeBlock(
+        id: scheduledTask.id,
+        taskId: scheduledTask.taskId,
+        startTime: scheduledTask.startTime,
+        endTime: scheduledTask.endTime,
+        blockType: scheduledTask.blockType,
+      );
+    }).toList();
 
     final timeBlock = _engine.findAvailableSlot(
       task: task,

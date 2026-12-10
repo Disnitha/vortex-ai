@@ -19,7 +19,6 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-
   void _showMessage(String message) {
     if (!mounted) {
       return;
@@ -27,18 +26,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  final ScheduleRepository _scheduleRepository =
-      ScheduleRepository.instance;
+  final ScheduleRepository _scheduleRepository = ScheduleRepository.instance;
 
-  final TaskRepository _taskRepository =
-      TaskRepository.instance;
+  final TaskRepository _taskRepository = TaskRepository.instance;
 
   final ScheduleGenerationService _scheduleGenerationService =
       ScheduleGenerationService();
@@ -47,53 +40,46 @@ class _CalendarScreenState extends State<CalendarScreen> {
   ScheduleQualityResult? _scheduleQuality;
 
   Future<void> _planMyDay() async {
-    final taskRepository = TaskRepository.instance;
-
-    final tasks = taskRepository.tasks.where((task) {
+    final tasks = _taskRepository.tasks.where((task) {
       return task.status == TaskStatus.pending ||
           task.status == TaskStatus.inProgress;
     }).toList();
 
     if (tasks.isEmpty) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No pending tasks to plan.'),
-        ),
-      );
-
+      _showMessage('No pending tasks to plan.');
       return;
     }
 
     final now = DateTime.now();
 
-    final availableStart = now.add(
-      const Duration(minutes: 10),
-    );
+    final isToday =
+        _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+
+    final availableStart = isToday
+        ? now.add(const Duration(minutes: 10))
+        : DateTime(
+            _selectedDate.year,
+            _selectedDate.month,
+            _selectedDate.day,
+            7,
+          );
 
     final availableEnd = DateTime(
-      now.year,
-      now.month,
-      now.day,
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
       23,
       59,
     );
 
     if (!availableStart.isBefore(availableEnd)) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No planning time remaining today.'),
-        ),
-      );
-
+      _showMessage('No planning time remaining for this day.');
       return;
     }
 
-    final plan = await DailyPlanGenerationService()
-        .generateAndSaveDailyPlan(
+    final plan = await DailyPlanGenerationService().generateAndSaveDailyPlan(
       tasks: tasks,
       availableStart: availableStart,
       availableEnd: availableEnd,
@@ -102,31 +88,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
     if (!mounted) return;
 
     if (plan.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No available time slots found.'),
-        ),
-      );
-
+      _showMessage('No available time slots found.');
       return;
     }
 
-    final scheduledTasks =
-        _scheduleRepository.getScheduledTasksForDate(
-      now,
+    final scheduledTasks = _scheduleRepository.getScheduledTasksForDate(
+      _selectedDate,
     );
 
-    final scheduledBlocks = scheduledTasks.map(
-      (scheduledTask) {
-        return TimeBlock(
-          id: scheduledTask.id,
-          taskId: scheduledTask.taskId,
-          startTime: scheduledTask.startTime,
-          endTime: scheduledTask.endTime,
-          blockType: scheduledTask.blockType,
-        );
-      },
-    ).toList();
+    final scheduledBlocks = scheduledTasks.map((scheduledTask) {
+      return TimeBlock(
+        id: scheduledTask.id,
+        taskId: scheduledTask.taskId,
+        startTime: scheduledTask.startTime,
+        endTime: scheduledTask.endTime,
+        blockType: scheduledTask.blockType,
+      );
+    }).toList();
 
     final quality = ScheduleQualityAnalyzer().analyze(
       tasks: tasks,
@@ -139,14 +117,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
       _scheduleQuality = quality;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Planned ${plan.length} task${plan.length == 1 ? '' : 's'} for today.',
-        ),
-      ),
+    _showMessage(
+      'Planned ${plan.length} task${plan.length == 1 ? '' : 's'} for this day.',
     );
-  } 
+  }
 
   Future<void> _clearSchedule() async {
     final hasSchedule = _scheduledTasks.isNotEmpty;
@@ -187,9 +161,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       return;
     }
 
-    await _scheduleRepository.removeScheduledTasksForDate(
-      _selectedDate,
-    );
+    await _scheduleRepository.removeScheduledTasksForDate(_selectedDate);
 
     if (!mounted) {
       return;
@@ -203,57 +175,55 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Future<void> _generateSchedule() async {
-  final tasks = _taskRepository.tasks.where((task) {
-    return task.status == TaskStatus.pending ||
-        task.status == TaskStatus.inProgress;
-  }).toList();
+    final tasks = _taskRepository.tasks.where((task) {
+      return task.status == TaskStatus.pending ||
+          task.status == TaskStatus.inProgress;
+    }).toList();
 
-  if (tasks.isEmpty) {
-    _showMessage('No pending tasks to schedule.');
-    return;
+    if (tasks.isEmpty) {
+      _showMessage('No pending tasks to schedule.');
+      return;
+    }
+
+    final dayStart = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      7,
+      0,
+    );
+
+    final dayEnd = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      23,
+      59,
+    );
+
+    final generationResult = await _scheduleGenerationService
+        .generateScheduleWithQuality(
+          tasks: tasks,
+          availableStart: dayStart,
+          availableEnd: dayEnd,
+          enableBreaks: true,
+        );
+
+    final generatedBlocks = generationResult.blocks;
+
+    if (mounted) {
+      setState(() {
+        _scheduleQuality = generationResult.quality;
+      });
+    }
+
+    if (generatedBlocks.isEmpty) {
+      _showMessage('No available time slots found.');
+      return;
+    }
+
+    _showMessage('${generatedBlocks.length} task(s) scheduled.');
   }
-
-  final dayStart = DateTime(
-    _selectedDate.year,
-    _selectedDate.month,
-    _selectedDate.day,
-    7,
-    0,
-  );
-
-  final dayEnd = DateTime(
-    _selectedDate.year,
-    _selectedDate.month,
-    _selectedDate.day,
-    23,
-    59,
-  );
-
-  final generationResult =
-      await _scheduleGenerationService.generateScheduleWithQuality(
-    tasks: tasks,
-    availableStart: dayStart,
-    availableEnd: dayEnd,
-    enableBreaks: true,
-  );
-
-  final generatedBlocks = generationResult.blocks;
-
-  if (mounted) {
-    setState(() {
-      _scheduleQuality = generationResult.quality;
-    });
-  }
-
-  if (generatedBlocks.isEmpty) {
-    _showMessage('No available time slots found.');
-    return;
-  }
-
-  _showMessage(
-    '${generatedBlocks.length} task(s) scheduled.',
-  );
-}
 
   @override
   void initState() {
@@ -279,13 +249,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   List<ScheduledTask> get _scheduledTasks {
-    final tasks = _scheduleRepository.getScheduledTasksForDate(
-      _selectedDate,
-    );
+    final tasks = _scheduleRepository.getScheduledTasksForDate(_selectedDate);
 
-    tasks.sort(
-      (a, b) => a.startTime.compareTo(b.startTime),
-    );
+    tasks.sort((a, b) => a.startTime.compareTo(b.startTime));
 
     return tasks;
   }
@@ -312,9 +278,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final scheduledTasks = _scheduledTasks;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Calendar'),
-      ),
+      appBar: AppBar(title: const Text('Calendar')),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -328,10 +292,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               const SizedBox(height: AppSpacing.lg),
               const Text(
                 'Schedule',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: AppSpacing.sm),
               SingleChildScrollView(
@@ -340,28 +301,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children: [
                     OutlinedButton.icon(
                       onPressed: _clearSchedule,
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
                       label: const Text('Clear'),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     OutlinedButton.icon(
                       onPressed: _planMyDay,
-                      icon: const Icon(
-                        Icons.auto_awesome,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.auto_awesome, size: 18),
                       label: const Text('Plan My Day'),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     FilledButton.icon(
                       onPressed: _generateSchedule,
-                      icon: const Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                       label: const Text('Generate'),
                     ),
                   ],
@@ -369,9 +321,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
               if (_scheduleQuality != null) ...[
-                _ScheduleQualityCard(
-                  quality: _scheduleQuality!,
-                ),
+                _ScheduleQualityCard(quality: _scheduleQuality!),
                 const SizedBox(height: AppSpacing.md),
               ],
               Expanded(
@@ -380,19 +330,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     : ListView.separated(
                         itemCount: scheduledTasks.length,
                         separatorBuilder: (_, _) {
-                          return const SizedBox(
-                            height: AppSpacing.sm,
-                          );
+                          return const SizedBox(height: AppSpacing.sm);
                         },
                         itemBuilder: (context, index) {
-                          final scheduledTask =
-                              scheduledTasks[index];
+                          final scheduledTask = scheduledTasks[index];
 
                           return _ScheduleCard(
                             scheduledTask: scheduledTask,
                             task: scheduledTask.isBreak
-                                  ? null
-                              : _findTask(scheduledTask.taskId),
+                                ? null
+                                : _findTask(scheduledTask.taskId),
                           );
                         },
                       ),
@@ -420,11 +367,7 @@ class _DateSelector extends StatelessWidget {
 
     final dates = List.generate(
       7,
-      (index) => DateTime(
-        today.year,
-        today.month,
-        today.day + index,
-      ),
+      (index) => DateTime(today.year, today.month, today.day + index),
     );
 
     return SizedBox(
@@ -433,9 +376,7 @@ class _DateSelector extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         itemCount: dates.length,
         separatorBuilder: (_, _) {
-          return const SizedBox(
-            width: AppSpacing.sm,
-          );
+          return const SizedBox(width: AppSpacing.sm);
         },
         itemBuilder: (context, index) {
           final date = dates[index];
@@ -449,9 +390,7 @@ class _DateSelector extends StatelessWidget {
             onTap: () => onDateSelected(date),
             child: Container(
               width: 64,
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacing.sm,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               decoration: BoxDecoration(
                 color: isSelected
                     ? AppColors.primary
@@ -463,9 +402,7 @@ class _DateSelector extends StatelessWidget {
                 children: [
                   Text(
                     _weekdayLabel(date.weekday),
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -485,25 +422,14 @@ class _DateSelector extends StatelessWidget {
   }
 
   String _weekdayLabel(int weekday) {
-    const labels = [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ];
+    const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
     return labels[weekday - 1];
   }
 }
 
 class _ScheduleCard extends StatelessWidget {
-  const _ScheduleCard({
-    required this.scheduledTask,
-    required this.task,
-  });
+  const _ScheduleCard({required this.scheduledTask, required this.task});
 
   final ScheduledTask scheduledTask;
   final Task? task;
@@ -520,8 +446,8 @@ class _ScheduleCard extends StatelessWidget {
               height: 72,
               decoration: BoxDecoration(
                 color: scheduledTask.isBreak
-                      ? Colors.orange
-                      :AppColors.primary,
+                    ? Colors.orange
+                    : AppColors.primary,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -532,17 +458,16 @@ class _ScheduleCard extends StatelessWidget {
                 children: [
                   Text(
                     _formatTime(scheduledTask.startTime),
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     scheduledTask.blockType == ScheduledBlockType.shortBreak
                         ? 'Short Break'
-                        : scheduledTask.blockType == ScheduledBlockType.longBreak
-                            ? 'Long Break'
-                          : task?.title ?? 'Unknown task',
+                        : scheduledTask.blockType ==
+                              ScheduledBlockType.longBreak
+                        ? 'Long Break'
+                        : task?.title ?? 'Unknown task',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
@@ -552,13 +477,11 @@ class _ScheduleCard extends StatelessWidget {
                   Text(
                     scheduledTask.isBreak
                         ? 'Rest time • ${_formatDuration(scheduledTask.duration)}'
-                      : task == null
-                          ? 'Task no longer exists'
-                          : '${task!.category} • '
-                            '${_formatDuration(scheduledTask.duration)}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                    ),
+                        : task == null
+                        ? 'Task no longer exists'
+                        : '${task!.category} • '
+                              '${_formatDuration(scheduledTask.duration)}',
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
@@ -570,11 +493,9 @@ class _ScheduleCard extends StatelessWidget {
   }
 
   String _formatTime(DateTime time) {
-    final hour =
-        time.hour % 12 == 0 ? 12 : time.hour % 12;
+    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
 
-    final minute =
-        time.minute.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
 
     final period = time.hour >= 12 ? 'PM' : 'AM';
 
@@ -598,9 +519,7 @@ class _ScheduleCard extends StatelessWidget {
 }
 
 class _ScheduleQualityCard extends StatelessWidget {
-  const _ScheduleQualityCard({
-    required this.quality,
-  });
+  const _ScheduleQualityCard({required this.quality});
 
   final ScheduleQualityResult quality;
 
@@ -617,10 +536,7 @@ class _ScheduleQualityCard extends StatelessWidget {
               children: [
                 const Text(
                   'Schedule Quality',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 Text(
                   '${quality.overallScore}/100',
@@ -632,18 +548,12 @@ class _ScheduleQualityCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            _QualityRow(
-              label: 'Task coverage',
-              value: quality.taskCoverage,
-            ),
+            _QualityRow(label: 'Task coverage', value: quality.taskCoverage),
             _QualityRow(
               label: 'Deadline safety',
               value: quality.deadlineSafety,
             ),
-            _QualityRow(
-              label: 'Conflict-free',
-              value: quality.conflictScore,
-            ),
+            _QualityRow(label: 'Conflict-free', value: quality.conflictScore),
             _QualityRow(
               label: 'Workload balance',
               value: quality.workloadBalance,
@@ -660,10 +570,7 @@ class _ScheduleQualityCard extends StatelessWidget {
 }
 
 class _QualityRow extends StatelessWidget {
-  const _QualityRow({
-    required this.label,
-    required this.value,
-  });
+  const _QualityRow({required this.label, required this.value});
 
   final String label;
   final int value;
@@ -675,18 +582,10 @@ class _QualityRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-            ),
-          ),
+          Text(label, style: const TextStyle(fontSize: 12)),
           Text(
             '$value%',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -699,10 +598,6 @@ class _EmptySchedule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: Text(
-        'No scheduled tasks for this day.',
-      ),
-    );
+    return const Center(child: Text('No scheduled tasks for this day.'));
   }
 }

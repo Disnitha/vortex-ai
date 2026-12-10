@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../core/services/interval_settings_repository.dart';
@@ -9,12 +8,10 @@ class IntervalSettingsScreen extends StatefulWidget {
   const IntervalSettingsScreen({super.key});
 
   @override
-  State<IntervalSettingsScreen> createState() =>
-      _IntervalSettingsScreenState();
+  State<IntervalSettingsScreen> createState() => _IntervalSettingsScreenState();
 }
 
-class _IntervalSettingsScreenState
-    extends State<IntervalSettingsScreen> {
+class _IntervalSettingsScreenState extends State<IntervalSettingsScreen> {
   final _repository = IntervalSettingsRepository.instance;
 
   late IntervalSettings _settings;
@@ -37,18 +34,14 @@ class _IntervalSettingsScreenState
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Interval settings saved'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Interval settings saved')));
     } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save settings: $error'),
-        ),
+        SnackBar(content: Text('Could not save settings: $error')),
       );
     } finally {
       if (mounted) {
@@ -58,6 +51,7 @@ class _IntervalSettingsScreenState
       }
     }
   }
+
   void _updateSliderSettings(IntervalSettings updated) {
     setState(() {
       _settings = updated;
@@ -93,9 +87,9 @@ class _IntervalSettingsScreenState
                 Text(
                   '$value min',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -112,8 +106,8 @@ class _IntervalSettingsScreenState
                   ? null
                   : (newValue) => onChanged(newValue.round()),
               onChangeEnd: _saving
-                    ? null
-                    : (newValue) => onChangeEnd(newValue.round()),
+                  ? null
+                  : (newValue) => onChangeEnd(newValue.round()),
             ),
           ],
         ),
@@ -124,9 +118,7 @@ class _IntervalSettingsScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Interval Settings'),
-      ),
+      appBar: AppBar(title: const Text('Interval Settings')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -138,15 +130,12 @@ class _IntervalSettingsScreenState
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
             title: const Text('Enable breaks'),
-            subtitle: const Text(
-              'Add rest periods between work sessions.',
-            ),
+            subtitle: const Text('Add rest periods between work sessions.'),
             value: _settings.breaksEnabled,
             onChanged: _saving
                 ? null
-                : (enabled) => _saveSettings(
-                      _settings.copyWith(breaksEnabled: enabled),
-                    ),
+                : (enabled) =>
+                      _saveSettings(_settings.copyWith(breaksEnabled: enabled)),
           ),
           const SizedBox(height: 12),
           _durationSlider(
@@ -182,7 +171,7 @@ class _IntervalSettingsScreenState
               _settings.copyWith(longBreakMinutes: value),
             ),
             onChangeEnd: (value) => _saveSliderSettings(
-            _settings.copyWith(longBreakMinutes: value),
+              _settings.copyWith(longBreakMinutes: value),
             ),
           ),
           Card(
@@ -227,9 +216,7 @@ class _IntervalSettingsScreenState
           ),
           if (_saving) ...[
             const SizedBox(height: 12),
-            const Center(
-              child: CircularProgressIndicator(),
-            ),
+            const Center(child: CircularProgressIndicator()),
           ],
         ],
       ),

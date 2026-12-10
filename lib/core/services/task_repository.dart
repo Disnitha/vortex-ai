@@ -23,159 +23,104 @@ class TaskRepository extends ChangeNotifier {
 
     final box = await Hive.openBox(_boxName);
 
-    if (box.isEmpty) {
-      _tasks.addAll(_defaultTasks());
+    _tasks.clear();
 
-      await _saveAllTasks();
-    } else {
-      _tasks.addAll(
-        box.values.map(
-          (value) => Task.fromMap(
-            Map<String, dynamic>.from(value as Map),
-          ),
-        ),
-      );
-    }
+    _tasks.addAll(
+      box.values.map(
+        (value) => Task.fromMap(Map<String, dynamic>.from(value as Map)),
+      ),
+    );
 
     _initialized = true;
+
     notifyListeners();
   }
 
-  List<Task> _defaultTasks() {
-    return [
-      Task(
-        id: '1',
-        title: 'Physics Revision',
-        category: 'Study',
-        priority: TaskPriority.high,
-        estimatedMinutes: 90,
-        createdAt: DateTime.now(),
-      ),
-      Task(
-        id: '2',
-        title: 'ICT Assignment',
-        category: 'Study',
-        priority: TaskPriority.medium,
-        estimatedMinutes: 60,
-        createdAt: DateTime.now(),
-      ),
-      Task(
-        id: '3',
-        title: 'Mathematics Practice',
-        category: 'Study',
-        priority: TaskPriority.urgent,
-        estimatedMinutes: 120,
-        createdAt: DateTime.now(),
-      ),
-    ];
-  }
-
   Future<void> addTask(Task task) async {
-    _tasks.add(task);
+    final index = _tasks.indexWhere(
+      (existingTask) => existingTask.id == task.id,
+    );
 
     await _saveTask(task);
+
+    if (index == -1) {
+      _tasks.add(task);
+    } else {
+      _tasks[index] = task;
+    }
 
     notifyListeners();
   }
 
   Future<void> updateTask(Task updatedTask) async {
-    final index = _tasks.indexWhere(
-      (task) => task.id == updatedTask.id,
-    );
+    final index = _tasks.indexWhere((task) => task.id == updatedTask.id);
 
     if (index == -1) {
       return;
     }
 
-    _tasks[index] = updatedTask;
-
     await _saveTask(updatedTask);
+
+    _tasks[index] = updatedTask;
 
     notifyListeners();
   }
 
   Future<void> removeTask(String taskId) async {
-    _tasks.removeWhere(
-      (task) => task.id == taskId,
-    );
-
     final box = Hive.box(_boxName);
 
     await box.delete(taskId);
 
+    _tasks.removeWhere((task) => task.id == taskId);
+
     notifyListeners();
   }
 
+  // Public task status operations.
+
   Future<void> startTask(String taskId) async {
-    await _updateTaskStatus(
-      taskId,
-      TaskStatus.inProgress,
-    );
+    await _updateTaskStatus(taskId, TaskStatus.inProgress);
   }
 
   Future<void> completeTask(String taskId) async {
-    await _updateTaskStatus(
-      taskId,
-      TaskStatus.completed,
-    );
+    await _updateTaskStatus(taskId, TaskStatus.completed);
   }
 
   Future<void> reopenTask(String taskId) async {
-    await _updateTaskStatus(
-      taskId,
-      TaskStatus.pending,
-    );
+    await _updateTaskStatus(taskId, TaskStatus.pending);
   }
 
   Future<void> markTaskMissed(String taskId) async {
-    await _updateTaskStatus(
-      taskId,
-      TaskStatus.missed,
-    );
+    await _updateTaskStatus(taskId, TaskStatus.missed);
   }
 
-  Future<void> _updateTaskStatus(
-    String taskId,
-    TaskStatus status,
-  ) async {
-    final index = _tasks.indexWhere(
-      (task) => task.id == taskId,
-    );
+  Future<void> updateTaskStatus(String taskId, TaskStatus status) async {
+    await _updateTaskStatus(taskId, status);
+  }
+
+  // Shared status update implementation.
+
+  Future<void> _updateTaskStatus(String taskId, TaskStatus status) async {
+    final index = _tasks.indexWhere((task) => task.id == taskId);
 
     if (index == -1) {
       return;
     }
 
-    final updatedTask = _tasks[index].copyWith(
-      status: status,
-    );
-
-    _tasks[index] = updatedTask;
+    final updatedTask = _tasks[index].copyWith(status: status);
 
     await _saveTask(updatedTask);
+
+    _tasks[index] = updatedTask;
 
     notifyListeners();
   }
 
+  // Save task to Hive.
+
   Future<void> _saveTask(Task task) async {
     final box = Hive.box(_boxName);
 
-    await box.put(
-      task.id,
-      task.toMap(),
-    );
-  }
-
-  Future<void> _saveAllTasks() async {
-    final box = Hive.box(_boxName);
-
-    await box.clear();
-
-    for (final task in _tasks) {
-      await box.put(
-        task.id,
-        task.toMap(),
-      );
-    }
+    await box.put(task.id, task.toMap());
   }
 }

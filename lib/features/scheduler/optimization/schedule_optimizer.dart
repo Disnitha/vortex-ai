@@ -1,3 +1,4 @@
+
 import '../../../models/task.dart';
 import '../ai_scheduler/scheduling_coordinator.dart';
 import '../time_blocking/time_block.dart';
@@ -34,12 +35,21 @@ class ScheduleOptimizer {
     List<TimeBlock> existingBlocks = const [],
     bool enableBreaks = false,
   }) {
+    // Only active tasks should participate in optimization.
+    final eligibleTasks = tasks
+        .where(
+          (task) =>
+              task.status == TaskStatus.pending ||
+              task.status == TaskStatus.inProgress,
+        )
+        .toList();
+
     final candidates = <List<TimeBlock>>[];
 
     // Candidate 1: normal AI priority schedule.
     candidates.add(
       _coordinator.generateSchedule(
-        tasks: tasks,
+        tasks: eligibleTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
@@ -48,7 +58,7 @@ class ScheduleOptimizer {
     );
 
     // Candidate 2: shortest tasks first.
-    final shortestFirstTasks = [...tasks]
+    final shortestFirstTasks = [...eligibleTasks]
       ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
 
     candidates.add(
@@ -63,7 +73,7 @@ class ScheduleOptimizer {
     );
 
     // Candidate 3: longest tasks first.
-    final longestFirstTasks = [...tasks]
+    final longestFirstTasks = [...eligibleTasks]
       ..sort((a, b) => b.estimatedMinutes.compareTo(a.estimatedMinutes));
 
     candidates.add(
@@ -78,7 +88,7 @@ class ScheduleOptimizer {
     );
 
     // Candidate 4: earliest deadline first.
-    final earliestDeadlineTasks = [...tasks]
+    final earliestDeadlineTasks = [...eligibleTasks]
       ..sort((a, b) {
         if (a.deadline == null && b.deadline == null) return 0;
         if (a.deadline == null) return 1;
@@ -103,7 +113,7 @@ class ScheduleOptimizer {
 
     for (final candidate in candidates) {
       final quality = _qualityAnalyzer.analyze(
-        tasks: tasks,
+        tasks: eligibleTasks,
         scheduledBlocks: candidate,
         availableStart: availableStart,
         availableEnd: availableEnd,
@@ -130,7 +140,7 @@ class ScheduleOptimizer {
       quality:
           bestQuality ??
           _qualityAnalyzer.analyze(
-            tasks: tasks,
+            tasks: eligibleTasks,
             scheduledBlocks: existingBlocks,
             availableStart: availableStart,
             availableEnd: availableEnd,

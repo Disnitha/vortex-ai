@@ -1,5 +1,5 @@
-
 import 'package:hive/hive.dart';
+
 import '../../models/interval_settings.dart';
 
 class IntervalSettingsRepository {

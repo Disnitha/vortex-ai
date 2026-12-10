@@ -31,9 +31,17 @@ class SchedulingCoordinator {
     final settings = _intervalSettingsRepository.settings;
     final shouldAddBreaks = enableBreaks && settings.breaksEnabled;
 
+    final eligibleTasks = tasks
+        .where(
+          (task) =>
+              task.status == TaskStatus.pending ||
+              task.status == TaskStatus.inProgress,
+        )
+        .toList();
+
     final prioritizedTasks = preserveTaskOrder
-        ? [...tasks]
-        : _scheduler.prioritizeTasks(tasks);
+        ? eligibleTasks
+        : _scheduler.prioritizeTasks(eligibleTasks);
 
     final scheduledBlocks = <TimeBlock>[...existingBlocks];
     final remainingTasks = <Task>[...prioritizedTasks];
@@ -75,6 +83,7 @@ class SchedulingCoordinator {
       var remainingWorkMinutes = task.estimatedMinutes;
       var segmentStart = availableStart;
       var taskWasScheduled = false;
+      var taskCompletedSessions = completedSessions;
       final taskBlocks = <TimeBlock>[];
 
       while (remainingWorkMinutes > 0) {
@@ -117,13 +126,13 @@ class SchedulingCoordinator {
         if (remainingWorkMinutes <= 0) break;
 
         final isLongBreak =
-            (completedSessions + 1) % settings.sessionsBeforeLongBreak == 0;
+            (taskCompletedSessions + 1) % settings.sessionsBeforeLongBreak == 0;
         final breakMinutes = isLongBreak
             ? settings.longBreakMinutes
             : settings.shortBreakMinutes;
 
         if (breakMinutes <= 0) {
-          completedSessions++;
+          taskCompletedSessions++;
           continue;
         }
 
@@ -160,12 +169,13 @@ class SchedulingCoordinator {
         );
 
         taskBlocks.add(breakBlock);
-        completedSessions++;
+        taskCompletedSessions++;
         segmentStart = breakBlock.endTime;
       }
 
       if (taskWasScheduled && remainingWorkMinutes <= 0) {
         scheduledBlocks.addAll(taskBlocks);
+        completedSessions = taskCompletedSessions;
         lastTaskDuration = task.estimatedMinutes;
       }
     }

@@ -6,15 +6,10 @@ import '../../core/theme/app_text_styles.dart';
 import '../../models/task.dart';
 import '../../core/services/task_repository.dart';
 
-
-
 class CreateTaskScreen extends StatefulWidget {
   final Task? task;
 
-  const CreateTaskScreen({
-    super.key,
-    this.task,
-  });
+  const CreateTaskScreen({super.key, this.task});
 
   bool get isEditing => task != null;
 
@@ -96,9 +91,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
   Future<void> _createTask() async {
     if (_titleController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a task title.'),
-        ),
+        const SnackBar(content: Text('Please enter a task title.')),
       );
       return;
     }
@@ -106,19 +99,20 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
     final existingTask = widget.task;
 
     if (existingTask != null) {
-    await TaskRepository.instance.updateTask(
-      existingTask.copyWith(
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim().isEmpty
-            ? null
-            : _descriptionController.text.trim(),
-        priority: _priority,
-        deadline: _deadline,
-        estimatedMinutes: _estimatedMinutes,
-        category: _category,
-      ),
-    );
-
+      await TaskRepository.instance.updateTask(
+        existingTask.copyWith(
+          title: _titleController.text.trim(),
+          description: _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim(),
+          clearDescription: _descriptionController.text.trim().isEmpty,
+          priority: _priority,
+          deadline: _deadline,
+          clearDeadline: _deadline == null,
+          estimatedMinutes: _estimatedMinutes,
+          category: _category,
+        ),
+      );
     } else {
       final task = Task(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -138,7 +132,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
     if (!mounted) return;
 
-    Navigator.pop(context);
+    Navigator.pop(context, true);
   }
 
   String _formatDeadline(DateTime date) {
@@ -193,10 +187,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.xl),
 
-              const Text(
-                'Task title',
-                style: AppTextStyles.label,
-              ),
+              const Text('Task title', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -211,10 +202,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              const Text(
-                'Description',
-                style: AppTextStyles.label,
-              ),
+              const Text('Description', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -230,10 +218,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              const Text(
-                'Priority',
-                style: AppTextStyles.label,
-              ),
+              const Text('Priority', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -259,10 +244,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              const Text(
-                'Category',
-                style: AppTextStyles.label,
-              ),
+              const Text('Category', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -288,10 +270,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              const Text(
-                'Estimated duration',
-                style: AppTextStyles.label,
-              ),
+              const Text('Estimated duration', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -339,10 +318,7 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
 
               const SizedBox(height: AppSpacing.lg),
 
-              const Text(
-                'Deadline',
-                style: AppTextStyles.label,
-              ),
+              const Text('Deadline', style: AppTextStyles.label),
 
               const SizedBox(height: AppSpacing.sm),
 
@@ -364,6 +340,21 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
                   ),
                 ),
               ),
+
+              if (_deadline != null) ...[
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _deadline = null;
+                      });
+                    },
+                    icon: const Icon(Icons.clear_rounded),
+                    label: const Text('Remove deadline'),
+                  ),
+                ),
+              ],
 
               const SizedBox(height: AppSpacing.xxl),
 

@@ -591,6 +591,35 @@ void main() {
     );
 
     test(
+      'does not schedule a task when its deadline equals available start',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 12, 0);
+
+        final task = Task(
+          id: 'deadline-at-start',
+          title: 'Task with deadline at planning start',
+          estimatedMinutes: 30,
+          createdAt: start,
+          deadline: start,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: false,
+        );
+
+        final workBlocks = result
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
+
+        expect(workBlocks, isEmpty);
+      },
+    );
+
+    test(
       'moves a conflicting break after an appointment and completes the task',
       () {
         final start = DateTime(2026, 9, 23, 8, 0);
@@ -791,6 +820,35 @@ void main() {
       }
     });
 
+    test('schedules a task that finishes exactly at its deadline', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 0);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final task = Task(
+        id: 'exact-deadline-task',
+        title: 'Task finishing exactly at deadline',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: false,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      expect(workBlocks, hasLength(1));
+      expect(workBlocks.single.startTime, start);
+      expect(workBlocks.single.endTime, deadline);
+    });
+
     test('does not schedule work that cannot finish before its deadline', () {
       final start = DateTime(2026, 9, 23, 8, 0);
       final end = DateTime(2026, 9, 23, 12, 0);
@@ -921,6 +979,538 @@ void main() {
       expect(workBlocks, hasLength(2));
       expect(workBlocks[0].taskId, 'later');
       expect(workBlocks[1].taskId, 'earlier');
+    });
+    test('does not schedule completed tasks when preserving task order', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final completedTask = Task(
+        id: 'completed-task',
+        title: 'Completed task',
+        estimatedMinutes: 60,
+        status: TaskStatus.completed,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [completedTask],
+        availableStart: start,
+        availableEnd: end,
+        preserveTaskOrder: true,
+      );
+
+      expect(
+        result.where((block) => block.taskId == completedTask.id),
+        isEmpty,
+      );
+    });
+    test('does not schedule missed tasks when preserving task order', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final missedTask = Task(
+        id: 'missed-task',
+        title: 'Missed task',
+        estimatedMinutes: 60,
+        status: TaskStatus.missed,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [missedTask],
+        availableStart: start,
+        availableEnd: end,
+        preserveTaskOrder: true,
+      );
+
+      expect(result.where((block) => block.taskId == missedTask.id), isEmpty);
+    });
+    test(
+      'does not schedule completed or missed tasks without preserving order',
+      () {
+        final start = DateTime(2026, 9, 23, 8);
+        final end = DateTime(2026, 9, 23, 12);
+
+        final pendingTask = Task(
+          id: 'pending-task',
+          title: 'Pending task',
+          estimatedMinutes: 30,
+          createdAt: start,
+          status: TaskStatus.pending,
+        );
+
+        final completedTask = Task(
+          id: 'completed-task',
+          title: 'Completed task',
+          estimatedMinutes: 30,
+          createdAt: start,
+          status: TaskStatus.completed,
+        );
+
+        final missedTask = Task(
+          id: 'missed-task',
+          title: 'Missed task',
+          estimatedMinutes: 30,
+          createdAt: start,
+          status: TaskStatus.missed,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [completedTask, missedTask, pendingTask],
+          availableStart: start,
+          availableEnd: end,
+          preserveTaskOrder: false,
+        );
+
+        expect(result, hasLength(1));
+        expect(result.single.taskId, pendingTask.id);
+      },
+    );
+    test('does not schedule tasks when the available window is invalid', () {
+      final start = DateTime(2026, 9, 23, 10);
+      final end = DateTime(2026, 9, 23, 8);
+
+      final task = Task(
+        id: 'invalid-window-task',
+        title: 'Invalid window task',
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      final reversedResult = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      final equalResult = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: start,
+      );
+
+      expect(reversedResult, isEmpty);
+      expect(equalResult, isEmpty);
+    });
+    test(
+      'does not schedule zero or negative duration tasks without breaks',
+      () {
+        final start = DateTime(2026, 9, 23, 8);
+        final end = DateTime(2026, 9, 23, 12);
+
+        final zeroTask = Task(
+          id: 'zero-duration-task',
+          title: 'Zero duration task',
+          estimatedMinutes: 0,
+          createdAt: start,
+        );
+
+        final negativeTask = Task(
+          id: 'negative-duration-task',
+          title: 'Negative duration task',
+          estimatedMinutes: -10,
+          createdAt: start,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [zeroTask, negativeTask],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: false,
+        );
+
+        expect(result, isEmpty);
+      },
+    );
+    test(
+      'schedules tasks when existing blocks are outside the planning window',
+      () {
+        final start = DateTime(2026, 9, 23, 8);
+        final end = DateTime(2026, 9, 23, 10);
+
+        final task = Task(
+          id: 'available-task',
+          title: 'Available task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        final outsideBlock = TimeBlock(
+          id: 'outside-block',
+          taskId: 'appointment',
+          startTime: DateTime(2026, 9, 23, 6),
+          endTime: DateTime(2026, 9, 23, 7),
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          existingBlocks: [outsideBlock],
+        );
+
+        final taskBlocks = result
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
+
+        expect(taskBlocks, hasLength(1));
+        expect(taskBlocks.single.taskId, task.id);
+        expect(taskBlocks.single.startTime, start);
+        expect(
+          taskBlocks.single.endTime,
+          start.add(const Duration(minutes: 60)),
+        );
+        expect(result, contains(outsideBlock));
+      },
+    );
+    test('returns existing blocks unchanged when there are no tasks', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final appointment = TimeBlock(
+        id: 'appointment',
+        taskId: 'appointment-task',
+        startTime: DateTime(2026, 9, 23, 9, 0),
+        endTime: DateTime(2026, 9, 23, 10, 0),
+      );
+
+      final existingBreak = TimeBlock(
+        id: 'existing-break',
+        taskId: 'break',
+        startTime: DateTime(2026, 9, 23, 10, 0),
+        endTime: DateTime(2026, 9, 23, 10, 10),
+        blockType: ScheduledBlockType.shortBreak,
+      );
+
+      final existingBlocks = [appointment, existingBreak];
+
+      final result = coordinator.generateSchedule(
+        tasks: [],
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: existingBlocks,
+      );
+
+      expect(result, hasLength(2));
+      expect(result, contains(appointment));
+      expect(result, contains(existingBreak));
+      expect(result, equals(existingBlocks));
+    });
+    test('schedules in-progress tasks without preserving input order', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final inProgressTask = Task(
+        id: 'in-progress',
+        title: 'Continue project',
+        estimatedMinutes: 60,
+        status: TaskStatus.inProgress,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [inProgressTask],
+        availableStart: start,
+        availableEnd: end,
+        preserveTaskOrder: false,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == inProgressTask.id && !block.isBreak)
+          .toList();
+
+      expect(workBlocks, hasLength(1));
+      expect(workBlocks.single.startTime, start);
+      expect(workBlocks.single.endTime, start.add(const Duration(minutes: 60)));
+    });
+    test(
+      'schedules tasks when existing blocks touch planning window boundaries',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final end = DateTime(2026, 9, 23, 10, 0);
+
+        final beforeWindow = TimeBlock(
+          id: 'before-window',
+          taskId: 'before-task',
+          startTime: DateTime(2026, 9, 23, 7, 0),
+          endTime: start,
+        );
+
+        final afterWindow = TimeBlock(
+          id: 'after-window',
+          taskId: 'after-task',
+          startTime: end,
+          endTime: DateTime(2026, 9, 23, 11, 0),
+        );
+
+        final task = Task(
+          id: 'boundary-task',
+          title: 'Boundary test task',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+          existingBlocks: [beforeWindow, afterWindow],
+        );
+
+        final workBlocks = result
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
+
+        expect(workBlocks, hasLength(1));
+        expect(workBlocks.single.startTime, start);
+        expect(
+          workBlocks.single.endTime,
+          start.add(const Duration(minutes: 60)),
+        );
+
+        expect(result, contains(beforeWindow));
+        expect(result, contains(afterWindow));
+      },
+    );
+    test('does not schedule a task whose deadline is already past', () {
+      final start = DateTime(2026, 9, 23, 10, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 0);
+
+      final task = Task(
+        id: 'past-deadline-task',
+        title: 'Task with past deadline',
+        estimatedMinutes: 30,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: false,
+      );
+
+      final workBlocks = result
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      expect(workBlocks, isEmpty);
+    });
+    test('prioritizes higher priority tasks sharing the same deadline', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 9, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 0);
+
+      final lowPriorityTask = Task(
+        id: 'low-task',
+        title: 'Low priority task',
+        estimatedMinutes: 60,
+        priority: TaskPriority.low,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final urgentTask = Task(
+        id: 'urgent-task',
+        title: 'Urgent task',
+        estimatedMinutes: 60,
+        priority: TaskPriority.urgent,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [lowPriorityTask, urgentTask],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: false,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList();
+
+      expect(workBlocks, hasLength(1));
+      expect(workBlocks.single.taskId, urgentTask.id);
+      expect(workBlocks.single.startTime, start);
+      expect(workBlocks.single.endTime, deadline);
+    });
+    test(
+      'schedules a feasible lower-priority task when an urgent task cannot fit',
+      () {
+        final start = DateTime(2026, 9, 23, 8, 0);
+        final deadline = DateTime(2026, 9, 23, 9, 0);
+
+        final impossibleUrgentTask = Task(
+          id: 'impossible-urgent',
+          title: 'Impossible urgent task',
+          estimatedMinutes: 120,
+          priority: TaskPriority.urgent,
+          createdAt: start,
+          deadline: deadline,
+        );
+
+        final feasibleTask = Task(
+          id: 'feasible-medium',
+          title: 'Feasible medium task',
+          estimatedMinutes: 30,
+          priority: TaskPriority.medium,
+          createdAt: start,
+          deadline: deadline,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [impossibleUrgentTask, feasibleTask],
+          availableStart: start,
+          availableEnd: deadline,
+          enableBreaks: false,
+        );
+
+        final workBlocks = result.where((block) => !block.isBreak).toList();
+
+        expect(workBlocks, hasLength(1));
+        expect(workBlocks.single.taskId, feasibleTask.id);
+        expect(workBlocks.single.startTime, start);
+        expect(
+          workBlocks.single.endTime,
+          start.add(const Duration(minutes: 30)),
+        );
+      },
+    );
+
+    test('does not retain partial work or breaks when a later task can be scheduled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 9, 30);
+
+      final incompleteTask = Task(
+        id: 'incomplete-task',
+        title: 'Task that cannot fit completely',
+        estimatedMinutes: 100,
+        createdAt: start,
+      );
+
+      final feasibleTask = Task(
+        id: 'feasible-task',
+        title: 'Feasible task',
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [incompleteTask, feasibleTask],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+        preserveTaskOrder: true,
+      );
+
+      final incompleteBlocks = result.where(
+        (block) => block.taskId == incompleteTask.id || block.isBreak,
+      );
+
+      final feasibleBlocks = result.where(
+        (block) => block.taskId == feasibleTask.id && !block.isBreak,
+      );
+
+      expect(incompleteBlocks, isEmpty);
+      expect(feasibleBlocks, hasLength(1));
+      expect(feasibleBlocks.single.duration.inMinutes, 30);
+    });
+
+    test('preserves task order when interval breaks are enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 12, 0);
+
+      final firstTask = Task(
+        id: 'first-task',
+        title: 'First task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final secondTask = Task(
+        id: 'second-task',
+        title: 'Second task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [firstTask, secondTask],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+        preserveTaskOrder: true,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList();
+
+      expect(workBlocks, isNotEmpty);
+      expect(
+        workBlocks.every(
+          (block) =>
+              block.taskId == firstTask.id || block.taskId == secondTask.id,
+        ),
+        isTrue,
+      );
+
+      final firstSecondTaskIndex = workBlocks.indexWhere(
+        (block) => block.taskId == secondTask.id,
+      );
+
+      expect(firstSecondTaskIndex, greaterThan(0));
+      expect(
+        workBlocks
+            .take(firstSecondTaskIndex)
+            .every((block) => block.taskId == firstTask.id),
+        isTrue,
+      );
+      expect(
+        workBlocks
+            .skip(firstSecondTaskIndex)
+            .every((block) => block.taskId == secondTask.id),
+        isTrue,
+      );
+
+      expect(result.any((block) => block.isBreak), isTrue);
+    });
+
+    test('schedules a task that finishes exactly at its deadline with breaks enabled', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final deadline = DateTime(2026, 9, 23, 9, 10);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final task = Task(
+        id: 'exact-break-deadline-task',
+        title: 'Task finishing exactly at deadline',
+        estimatedMinutes: 60,
+        createdAt: start,
+        deadline: deadline,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final workBlocks =
+          result
+              .where((block) => block.taskId == task.id && !block.isBreak)
+              .toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(
+        workBlocks.fold<int>(
+          0,
+          (total, block) => total + block.duration.inMinutes,
+        ),
+        60,
+      );
+
+      expect(workBlocks, isNotEmpty);
+      expect(workBlocks.last.endTime, deadline);
     });
   });
 }

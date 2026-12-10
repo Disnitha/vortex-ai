@@ -1,4 +1,3 @@
-
 import '../../../models/scheduled_task.dart';
 
 class TimeBlock {

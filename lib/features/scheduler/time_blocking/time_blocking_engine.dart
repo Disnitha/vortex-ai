@@ -1,4 +1,3 @@
-
 import '../../../models/task.dart';
 import 'time_block.dart';
 
@@ -9,9 +8,10 @@ class TimeBlockingEngine {
     required DateTime availableEnd,
     required List<TimeBlock> existingBlocks,
   }) {
-    if (task.estimatedMinutes <= 0) {
-      return null;
-    }
+    if (task.estimatedMinutes <= 0 ||
+    !availableEnd.isAfter(availableStart)) {
+  return null;
+}
 
     final duration = Duration(minutes: task.estimatedMinutes);
     var candidateStart = availableStart;
@@ -28,16 +28,12 @@ class TimeBlockingEngine {
             return candidateStart.isBefore(block.endTime) &&
                 candidateEnd.isAfter(block.startTime);
           })
-          .fold<TimeBlock?>(
-            null,
-            (earliest, block) {
-              if (earliest == null ||
-                  block.endTime.isBefore(earliest.endTime)) {
-                return block;
-              }
-              return earliest;
-            },
-          );
+          .fold<TimeBlock?>(null, (earliest, block) {
+            if (earliest == null || block.endTime.isBefore(earliest.endTime)) {
+              return block;
+            }
+            return earliest;
+          });
 
       if (overlappingBlock == null) {
         return TimeBlock(

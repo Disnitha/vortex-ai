@@ -1,3 +1,4 @@
+
 import '../../../core/services/task_repository.dart';
 import '../../../core/services/schedule_repository.dart';
 import '../../../models/task.dart';
@@ -8,45 +9,66 @@ class MissedTaskService {
 
   static final MissedTaskService instance = MissedTaskService._();
 
-  Future<int> detectMissedTasks({
-    DateTime? now,
-  }) async {
+  Future<int> detectMissedTasks({DateTime? now}) async {
     final currentTime = now ?? DateTime.now();
 
     final taskRepository = TaskRepository.instance;
     final scheduleRepository = ScheduleRepository.instance;
 
+    // Only inspect expired task blocks. Breaks do not represent tasks.
+    final expiredBlocks = scheduleRepository.scheduledTasks
+        .where(
+          (block) =>
+              !block.isBreak && block.endTime.isBefore(currentTime),
+        )
+        .toList();
+
+    // Group expired blocks by task so a task is processed only once.
+    final expiredTaskIds = expiredBlocks
+        .map((block) => block.taskId)
+        .toSet();
+
     var missedCount = 0;
 
-    for (final scheduledTask
-        in scheduleRepository.scheduledTasks) {
-      if (!scheduledTask.endTime.isBefore(currentTime)) {
-        continue;
-      }
-
+    for (final taskId in expiredTaskIds) {
       final task = taskRepository.tasks.firstWhere(
-        (task) => task.id == scheduledTask.taskId,
-        orElse: () => throw StateError(
-          'Task not found: ${scheduledTask.taskId}',
-        ),
+        (task) => task.id == taskId,
+        orElse: () => throw StateError('Task not found: $taskId'),
       );
 
+      // Remove expired sessions, but preserve future or active sessions.
+      final taskExpiredBlocks = expiredBlocks.where(
+        (block) => block.taskId == taskId,
+      );
+
+      for (final block in taskExpiredBlocks) {
+        await scheduleRepository.removeScheduledTask(block.id);
+      }
+
+      // Completed and already-missed tasks must not be processed again.
       if (task.status == TaskStatus.completed ||
           task.status == TaskStatus.missed) {
         continue;
       }
 
-      await taskRepository.markTaskMissed(task.id);
+      // If another session is still active or scheduled in the future,
+      // the task itself must not be marked as missed.
+      final hasRemainingSession = scheduleRepository.scheduledTasks.any(
+        (block) =>
+            !block.isBreak &&
+            block.taskId == taskId &&
+            !block.endTime.isBefore(currentTime),
+      );
+
+      if (hasRemainingSession) {
+        continue;
+      }
+
+      await taskRepository.markTaskMissed(taskId);
 
       missedCount++;
 
-      await scheduleRepository.removeScheduledTask(
-        scheduledTask.id,
-      );
-
-      final missedTask = task.copyWith(
-        status: TaskStatus.missed,
-      );
+      final missedTask = task.copyWith(status: TaskStatus.missed);
 
       await MissedTaskReschedulingService.instance
           .rescheduleTaskAutomatically(

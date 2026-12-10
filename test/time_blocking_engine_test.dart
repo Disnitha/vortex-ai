@@ -276,5 +276,83 @@ void main() {
         expect(result.overlaps(block), isFalse);
       }
     });
+
+    test('schedules a task that exactly fills the available window', () {
+      final engine = TimeBlockingEngine();
+
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 10, 0);
+
+      final task = Task(
+        id: 'exact_window_task',
+        title: 'Exact Window Task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [],
+      );
+
+      expect(result, isNotNull);
+      expect(result!.startTime, start);
+      expect(result.endTime, end);
+    });
+
+    test('returns null when the available window is invalid', () {
+      final engine = TimeBlockingEngine();
+
+      final start = DateTime(2026, 9, 22, 12, 0);
+      final end = DateTime(2026, 9, 22, 9, 0);
+
+      final task = Task(
+        id: 'invalid_window_task',
+        title: 'Invalid Window Task',
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [],
+      );
+
+      expect(result, isNull);
+    });
+
+    test('returns null when a conflict leaves insufficient time', () {
+      final engine = TimeBlockingEngine();
+
+      final start = DateTime(2026, 9, 22, 9, 0);
+      final end = DateTime(2026, 9, 22, 10, 30);
+
+      final task = Task(
+        id: 'insufficient_after_conflict',
+        title: 'Insufficient Time Task',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final appointment = TimeBlock(
+        id: 'long_appointment',
+        taskId: 'appointment_task',
+        startTime: start,
+        endTime: DateTime(2026, 9, 22, 9, 45),
+      );
+
+      final result = engine.findAvailableSlot(
+        task: task,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [appointment],
+      );
+
+      expect(result, isNull);
+    });
   });
 }

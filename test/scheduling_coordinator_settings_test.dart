@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -61,23 +60,22 @@ void main() {
         enableBreaks: true,
       );
 
-      final workBlocks = result
-          .where((block) => !block.isBreak)
-          .toList()
+      final workBlocks = result.where((block) => !block.isBreak).toList()
         ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
       final breakBlocks = result.where((block) => block.isBreak).toList();
 
-      expect(
-        workBlocks.map((block) => block.duration.inMinutes).toList(),
-        [30, 30, 5],
-      );
+      expect(workBlocks.map((block) => block.duration.inMinutes).toList(), [
+        30,
+        30,
+        5,
+      ]);
 
       expect(breakBlocks, hasLength(2));
-      expect(
-        breakBlocks.map((block) => block.duration.inMinutes).toList(),
-        [5, 5],
-      );
+      expect(breakBlocks.map((block) => block.duration.inMinutes).toList(), [
+        5,
+        5,
+      ]);
 
       expect(
         breakBlocks.every(
@@ -119,5 +117,57 @@ void main() {
       expect(result.every((block) => !block.isBreak), isTrue);
       expect(result.single.duration.inMinutes, 65);
     });
+    test(
+      'does not carry break sessions over from an unscheduled task',
+      () async {
+        await repository.saveSettings(
+          const IntervalSettings(
+            workDurationMinutes: 10,
+            shortBreakMinutes: 5,
+            longBreakMinutes: 30,
+            sessionsBeforeLongBreak: 3,
+            breaksEnabled: true,
+          ),
+        );
+
+        final start = DateTime(2026, 10, 18, 8);
+        final end = DateTime(2026, 10, 18, 8, 45);
+
+        final failedTask = Task(
+          id: 'failed-task',
+          title: 'Task that cannot finish',
+          estimatedMinutes: 40,
+          createdAt: start,
+        );
+
+        final successfulTask = Task(
+          id: 'successful-task',
+          title: 'Task that should finish',
+          estimatedMinutes: 20,
+          createdAt: start,
+        );
+
+        final result = coordinator.generateSchedule(
+          tasks: [failedTask, successfulTask],
+          availableStart: start,
+          availableEnd: end,
+          enableBreaks: true,
+          preserveTaskOrder: true,
+        );
+
+        final workBlocks = result.where((block) => !block.isBreak).toList();
+        final breakBlocks = result.where((block) => block.isBreak).toList();
+
+        expect(workBlocks, hasLength(2));
+        expect(
+          workBlocks.every((block) => block.taskId == successfulTask.id),
+          isTrue,
+        );
+
+        expect(breakBlocks, hasLength(1));
+        expect(breakBlocks.single.blockType, ScheduledBlockType.shortBreak);
+        expect(breakBlocks.single.duration.inMinutes, 5);
+      },
+    );
   });
 }

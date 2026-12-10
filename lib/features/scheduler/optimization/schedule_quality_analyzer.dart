@@ -28,19 +28,39 @@ class ScheduleQualityAnalyzer {
     required DateTime availableStart,
     required DateTime availableEnd,
   }) {
-    final taskCoverage = _calculateTaskCoverage(tasks, scheduledBlocks);
+    final taskCoverage = _calculateTaskCoverage(
+      tasks,
+      scheduledBlocks,
+      availableStart,
+      availableEnd,
+    );
 
-    final deadlineSafety = _calculateDeadlineSafety(tasks, scheduledBlocks);
+    final deadlineSafety = _calculateDeadlineSafety(
+      tasks,
+      scheduledBlocks,
+      availableStart,
+      availableEnd,
+    );
 
     final priorityFulfilment = _calculatePriorityFulfilment(
       tasks,
       scheduledBlocks,
       availableStart,
+      availableEnd,
     );
 
-    final conflictScore = _calculateConflictScore(scheduledBlocks);
+    final conflictScore = _calculateConflictScore(
+      scheduledBlocks,
+      availableStart,
+      availableEnd,
+    );
 
-    final workloadBalance = _calculateWorkloadBalance(scheduledBlocks, tasks);
+    final workloadBalance = _calculateWorkloadBalance(
+      scheduledBlocks,
+      tasks,
+      availableStart,
+      availableEnd,
+    );
 
     final timeUtilization = _calculateTimeUtilization(
       scheduledBlocks,
@@ -71,14 +91,28 @@ class ScheduleQualityAnalyzer {
   int _calculateTaskCoverage(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
+    DateTime availableStart,
+    DateTime availableEnd,
   ) {
-    if (tasks.isEmpty) {
+    final activeTasks = tasks
+        .where(
+          (task) =>
+              task.status == TaskStatus.pending ||
+              task.status == TaskStatus.inProgress,
+        )
+        .toList();
+
+    if (activeTasks.isEmpty) {
       return 100;
+    }
+
+    if (!availableEnd.isAfter(availableStart)) {
+      return 0;
     }
 
     var totalCoverage = 0.0;
 
-    for (final task in tasks) {
+    for (final task in activeTasks) {
       final estimatedMinutes = task.estimatedMinutes;
 
       if (estimatedMinutes <= 0) {
@@ -101,54 +135,119 @@ class ScheduleQualityAnalyzer {
       DateTime? occupiedEnd;
 
       for (final block in taskBlocks) {
-        if (occupiedEnd == null || block.startTime.isAfter(occupiedEnd)) {
-          scheduledMinutes += block.duration.inMinutes;
-          occupiedEnd = block.endTime;
-        } else if (block.endTime.isAfter(occupiedEnd)) {
-          scheduledMinutes += block.endTime.difference(occupiedEnd).inMinutes;
-          occupiedEnd = block.endTime;
+        final clippedStart = block.startTime.isBefore(availableStart)
+            ? availableStart
+            : block.startTime;
+
+        final clippedEnd = block.endTime.isAfter(availableEnd)
+            ? availableEnd
+            : block.endTime;
+
+        if (!clippedEnd.isAfter(clippedStart)) {
+          continue;
+        }
+
+        if (occupiedEnd == null || clippedStart.isAfter(occupiedEnd)) {
+          scheduledMinutes += clippedEnd.difference(clippedStart).inMinutes;
+          occupiedEnd = clippedEnd;
+        } else if (clippedEnd.isAfter(occupiedEnd)) {
+          scheduledMinutes += clippedEnd.difference(occupiedEnd).inMinutes;
+          occupiedEnd = clippedEnd;
         }
       }
 
-      final taskCoverage = (scheduledMinutes / estimatedMinutes * 100).clamp(
+      final coverage = (scheduledMinutes / estimatedMinutes * 100).clamp(
         0,
         100,
       );
 
-      totalCoverage += taskCoverage;
+      totalCoverage += coverage;
     }
 
-    return (totalCoverage / tasks.length).round().clamp(0, 100);
+    return (totalCoverage / activeTasks.length).round().clamp(0, 100);
   }
 
   int _calculateDeadlineSafety(
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
+    DateTime availableStart,
+    DateTime availableEnd,
   ) {
     final tasksWithDeadlines = tasks
-        .where((task) => task.deadline != null)
+        .where(
+          (task) =>
+              task.deadline != null &&
+              (task.status == TaskStatus.pending ||
+                  task.status == TaskStatus.inProgress),
+        )
         .toList();
 
     if (tasksWithDeadlines.isEmpty) {
       return 100;
     }
 
+    if (!availableEnd.isAfter(availableStart)) {
+      return 0;
+    }
+
     var safeTasks = 0;
 
     for (final task in tasksWithDeadlines) {
-      final taskBlocks = scheduledBlocks
-          .where((block) => block.taskId == task.id && !block.isBreak)
-          .toList();
+      final taskBlocks =
+          scheduledBlocks
+              .where(
+                (block) =>
+                    block.taskId == task.id &&
+                    !block.isBreak &&
+                    block.duration.inMinutes > 0 &&
+                    block.startTime.isBefore(availableEnd) &&
+                    block.endTime.isAfter(availableStart),
+              )
+              .map((block) {
+                final clippedStart = block.startTime.isBefore(availableStart)
+                    ? availableStart
+                    : block.startTime;
+
+                final clippedEnd = block.endTime.isAfter(availableEnd)
+                    ? availableEnd
+                    : block.endTime;
+
+                return (start: clippedStart, end: clippedEnd);
+              })
+              .where((block) => block.end.isAfter(block.start))
+              .toList()
+            ..sort((a, b) => a.start.compareTo(b.start));
 
       if (taskBlocks.isEmpty) {
         continue;
       }
 
-      taskBlocks.sort((a, b) => a.endTime.compareTo(b.endTime));
+      var scheduledMinutes = 0;
+      var occupiedStart = taskBlocks.first.start;
+      var occupiedEnd = taskBlocks.first.end;
 
-      final finalBlock = taskBlocks.last;
+      for (final block in taskBlocks.skip(1)) {
+        if (!block.start.isAfter(occupiedEnd)) {
+          if (block.end.isAfter(occupiedEnd)) {
+            occupiedEnd = block.end;
+          }
+        } else {
+          scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
 
-      if (!finalBlock.endTime.isAfter(task.deadline!)) {
+          occupiedStart = block.start;
+          occupiedEnd = block.end;
+        }
+      }
+
+      scheduledMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+
+      final fullyScheduled =
+          task.estimatedMinutes <= 0 ||
+          scheduledMinutes >= task.estimatedMinutes;
+
+      final completedBeforeDeadline = !occupiedEnd.isAfter(task.deadline!);
+
+      if (fullyScheduled && completedBeforeDeadline) {
         safeTasks++;
       }
     }
@@ -163,13 +262,34 @@ class ScheduleQualityAnalyzer {
     List<Task> tasks,
     List<TimeBlock> scheduledBlocks,
     DateTime availableStart,
+    DateTime availableEnd,
   ) {
+    if (!availableEnd.isAfter(availableStart)) {
+      return 0;
+    }
+
+    final activeTasks = tasks
+        .where(
+          (task) =>
+              task.status == TaskStatus.pending ||
+              task.status == TaskStatus.inProgress,
+        )
+        .toList();
+
+    if (activeTasks.length < 2) {
+      return 100;
+    }
+
     final taskStartTimes = <String, DateTime>{};
 
-    for (final task in tasks) {
-      final taskBlocks = scheduledBlocks
-          .where((block) => block.taskId == task.id && !block.isBreak)
-          .toList();
+    for (final task in activeTasks) {
+      final taskBlocks = scheduledBlocks.where((block) {
+        return block.taskId == task.id &&
+            !block.isBreak &&
+            block.duration.inMinutes > 0 &&
+            block.startTime.isBefore(availableEnd) &&
+            block.endTime.isAfter(availableStart);
+      }).toList();
 
       if (taskBlocks.isEmpty) {
         continue;
@@ -179,7 +299,9 @@ class ScheduleQualityAnalyzer {
         (a, b) => a.startTime.isBefore(b.startTime) ? a : b,
       );
 
-      taskStartTimes[task.id] = firstBlock.startTime;
+      taskStartTimes[task.id] = firstBlock.startTime.isBefore(availableStart)
+          ? availableStart
+          : firstBlock.startTime;
     }
 
     int calculateEffectivePriority(Task task) {
@@ -211,25 +333,39 @@ class ScheduleQualityAnalyzer {
     var totalPairs = 0;
     var correctlyOrderedPairs = 0;
 
-    for (var i = 0; i < tasks.length; i++) {
-      for (var j = i + 1; j < tasks.length; j++) {
-        final firstTask = tasks[i];
-        final secondTask = tasks[j];
+    for (var i = 0; i < activeTasks.length; i++) {
+      for (var j = i + 1; j < activeTasks.length; j++) {
+        final firstTask = activeTasks[i];
+        final secondTask = activeTasks[j];
 
         final firstPriority = calculateEffectivePriority(firstTask);
         final secondPriority = calculateEffectivePriority(secondTask);
 
         if (firstPriority == secondPriority) {
-          continue;
+          if (firstTask.deadline == null && secondTask.deadline == null) {
+            continue;
+          }
+
+          if (firstTask.deadline != null &&
+              secondTask.deadline != null &&
+              firstTask.deadline!.isAtSameMomentAs(secondTask.deadline!)) {
+            continue;
+          }
         }
 
         totalPairs++;
 
         final higherPriorityTask = firstPriority > secondPriority
             ? firstTask
+            : firstPriority < secondPriority
+            ? secondTask
+            : firstTask.deadline != null &&
+                  (secondTask.deadline == null ||
+                      firstTask.deadline!.isBefore(secondTask.deadline!))
+            ? firstTask
             : secondTask;
 
-        final lowerPriorityTask = firstPriority > secondPriority
+        final lowerPriorityTask = identical(higherPriorityTask, firstTask)
             ? secondTask
             : firstTask;
 
@@ -253,67 +389,106 @@ class ScheduleQualityAnalyzer {
     return ((correctlyOrderedPairs / totalPairs) * 100).round().clamp(0, 100);
   }
 
-  int _calculateConflictScore(List<TimeBlock> scheduledBlocks) {
+  int _calculateConflictScore(
+    List<TimeBlock> scheduledBlocks,
+    DateTime availableStart,
+    DateTime availableEnd,
+  ) {
+    if (availableEnd.isAtSameMomentAs(availableStart) ||
+        availableEnd.isBefore(availableStart)) {
+      return 100;
+    }
+
     if (scheduledBlocks.length < 2) {
       return 100;
     }
 
+    final clippedBlocks = scheduledBlocks
+        .map((block) {
+          final start = block.startTime.isBefore(availableStart)
+              ? availableStart
+              : block.startTime;
+
+          final end = block.endTime.isAfter(availableEnd)
+              ? availableEnd
+              : block.endTime;
+
+          if (!end.isAfter(start)) {
+            return null;
+          }
+
+          return (start: start, end: end);
+        })
+        .whereType<({DateTime start, DateTime end})>()
+        .toList();
+
     var conflicts = 0;
 
-    for (var i = 0; i < scheduledBlocks.length; i++) {
-      for (var j = i + 1; j < scheduledBlocks.length; j++) {
-        if (scheduledBlocks[i].overlaps(scheduledBlocks[j])) {
+    for (var i = 0; i < clippedBlocks.length; i++) {
+      for (var j = i + 1; j < clippedBlocks.length; j++) {
+        final first = clippedBlocks[i];
+        final second = clippedBlocks[j];
+
+        if (first.start.isBefore(second.end) &&
+            first.end.isAfter(second.start)) {
           conflicts++;
         }
       }
     }
 
-    if (conflicts == 0) {
-      return 100;
-    }
-
-    final score = 100 - (conflicts * 25);
-
-    return score.clamp(0, 100);
+    return (100 - conflicts * 25).clamp(0, 100);
   }
 
   int _calculateWorkloadBalance(
     List<TimeBlock> scheduledBlocks,
     List<Task> tasks,
+    DateTime availableStart,
+    DateTime availableEnd,
   ) {
-    if (scheduledBlocks.length < 2) {
+    if (!availableEnd.isAfter(availableStart)) {
       return 100;
     }
 
     final taskById = {for (final task in tasks) task.id: task};
 
-    final sortedBlocks =
-        scheduledBlocks.where((block) => !block.isBreak).toList()
-          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final sortedBlocks = scheduledBlocks.where((block) {
+      if (block.duration.inMinutes <= 0) {
+        return false;
+      }
+
+      return block.startTime.isBefore(availableEnd) &&
+          block.endTime.isAfter(availableStart);
+    }).toList()..sort((a, b) => a.startTime.compareTo(b.startTime));
 
     var longTaskSequences = 0;
+    Task? previousTask;
 
-    for (var i = 1; i < sortedBlocks.length; i++) {
-      final previousTask = taskById[sortedBlocks[i - 1].taskId];
-      final currentTask = taskById[sortedBlocks[i].taskId];
-
-      if (previousTask == null || currentTask == null) {
+    for (final block in sortedBlocks) {
+      // A break interrupts a sequence of consecutive long work sessions.
+      if (block.isBreak) {
+        previousTask = null;
         continue;
       }
 
-      if (previousTask.estimatedMinutes >= 90 &&
+      final currentTask = taskById[block.taskId];
+
+      if (currentTask == null) {
+        continue;
+      }
+
+      if (previousTask != null &&
+          previousTask.id != currentTask.id &&
+          previousTask.estimatedMinutes >= 90 &&
           currentTask.estimatedMinutes >= 90) {
         longTaskSequences++;
       }
+
+      previousTask = currentTask;
     }
 
-    if (longTaskSequences == 0) {
-      return 100;
-    }
-
-    final score = 100 - (longTaskSequences * 20);
-
-    return score.clamp(0, 100);
+    return longTaskSequences == 0
+        ? 100
+        : (100 - (longTaskSequences * 20)).clamp(0, 100);
   }
 
   int _calculateTimeUtilization(
@@ -394,6 +569,6 @@ class ScheduleQualityAnalyzer {
         (workloadBalance * 10) +
         (timeUtilization * 10);
 
-    return (score / 100).round().clamp(0, 100);
+    return (score / 110).round().clamp(0, 100);
   }
 }

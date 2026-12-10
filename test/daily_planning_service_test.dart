@@ -48,12 +48,7 @@ void main() {
     final end = DateTime(2026, 9, 22, 7, 0);
 
     final tasks = [
-      Task(
-        id: '1',
-        title: 'Physics',
-        estimatedMinutes: 60,
-        createdAt: start,
-      ),
+      Task(id: '1', title: 'Physics', estimatedMinutes: 60, createdAt: start),
     ];
 
     final plan = service.createDailyPlan(
@@ -90,12 +85,7 @@ void main() {
     );
 
     final tasks = [
-      Task(
-        id: '1',
-        title: 'Physics',
-        estimatedMinutes: 60,
-        createdAt: start,
-      ),
+      Task(id: '1', title: 'Physics', estimatedMinutes: 60, createdAt: start),
     ];
 
     final plan = service.createDailyPlan(
@@ -107,25 +97,74 @@ void main() {
 
     expect(plan.length, 2);
 
-    expect(
-      plan.any(
-        (block) => block.taskId == 'existing-task',
-      ),
-      isTrue,
-    );
+    expect(plan.any((block) => block.taskId == 'existing-task'), isTrue);
 
-    final scheduledTask = plan.firstWhere(
-      (block) => block.taskId == '1',
-    );
+    final scheduledTask = plan.firstWhere((block) => block.taskId == '1');
 
-    expect(
-      scheduledTask.startTime,
-      DateTime(2026, 9, 22, 9, 0),
-    );
+    expect(scheduledTask.startTime, DateTime(2026, 9, 22, 9, 0));
 
-    expect(
-      scheduledTask.endTime,
-      DateTime(2026, 9, 22, 10, 0),
-    );
+    expect(scheduledTask.endTime, DateTime(2026, 9, 22, 10, 0));
   });
+
+  test('returns empty plan when start and end times are equal', () {
+    final start = DateTime(2026, 9, 22, 8, 0);
+
+    final plan = service.createDailyPlan(
+      tasks: [
+        Task(
+          id: '1',
+          title: 'Physics',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ],
+      availableStart: start,
+      availableEnd: start,
+    );
+
+    expect(plan, isEmpty);
+  });
+
+  test('schedules a task that exactly fills the available time', () {
+    final start = DateTime(2026, 9, 22, 8, 0);
+    final end = DateTime(2026, 9, 22, 9, 0);
+
+    final plan = service.createDailyPlan(
+      tasks: [
+        Task(
+          id: '1',
+          title: 'Physics',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ],
+      availableStart: start,
+      availableEnd: end,
+    );
+
+    expect(plan, hasLength(1));
+    expect(plan.single.startTime, start);
+    expect(plan.single.endTime, end);
+  });
+
+  test('does not schedule a task that cannot fit in the available window', () {
+    final start = DateTime(2026, 9, 22, 8, 0);
+    final end = DateTime(2026, 9, 22, 8, 30);
+
+    final plan = service.createDailyPlan(
+      tasks: [
+        Task(
+          id: '1',
+          title: 'Physics',
+          estimatedMinutes: 60,
+          createdAt: start,
+        ),
+      ],
+      availableStart: start,
+      availableEnd: end,
+    );
+
+    expect(plan, isEmpty);
+  });
+
 }

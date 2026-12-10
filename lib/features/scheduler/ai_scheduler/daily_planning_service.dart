@@ -3,9 +3,8 @@ import '../time_blocking/time_block.dart';
 import 'scheduling_coordinator.dart';
 
 class DailyPlanningService {
-  DailyPlanningService({
-    SchedulingCoordinator? coordinator,
-  }) : _coordinator = coordinator ?? SchedulingCoordinator();
+  DailyPlanningService({SchedulingCoordinator? coordinator})
+    : _coordinator = coordinator ?? SchedulingCoordinator();
 
   final SchedulingCoordinator _coordinator;
 

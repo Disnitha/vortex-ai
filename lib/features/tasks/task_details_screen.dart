@@ -10,10 +10,7 @@ import 'create_task_screen.dart';
 class TaskDetailsScreen extends StatelessWidget {
   final Task task;
 
-  const TaskDetailsScreen({
-    super.key,
-    required this.task,
-  });
+  const TaskDetailsScreen({super.key, required this.task});
 
   String _priorityLabel(TaskPriority priority) {
     switch (priority) {
@@ -81,27 +78,25 @@ class TaskDetailsScreen extends StatelessWidget {
         '$displayHour:$minute $period';
   }
 
-  Future<void> _editTask(BuildContext context) async {
-    await Navigator.push(
+  Future<void> _editTask(BuildContext context, Task currentTask) async {
+    final didSave = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => CreateTaskScreen(task: task),
-      ),
+      MaterialPageRoute(builder: (_) => CreateTaskScreen(task: currentTask)),
     );
 
-    if (context.mounted) {
+    if (didSave == true && context.mounted) {
       Navigator.pop(context);
     }
   }
 
-  Future<void> _deleteTask(BuildContext context) async {
+  Future<void> _deleteTask(BuildContext context, Task currentTask) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Delete Task?'),
           content: Text(
-            'Are you sure you want to delete "${task.title}"?',
+            'Are you sure you want to delete "${currentTask.title}"?',
           ),
           actions: [
             TextButton(
@@ -125,32 +120,32 @@ class TaskDetailsScreen extends StatelessWidget {
       return;
     }
 
-    await TaskRepository.instance.removeTask(task.id);
+    await TaskRepository.instance.removeTask(currentTask.id);
 
     if (!context.mounted) return;
 
     Navigator.pop(context);
   }
 
-  void _handleStatusAction() {
+  Future<void> _handleStatusAction(Task currentTask) async {
     final repository = TaskRepository.instance;
 
-    switch (task.status) {
+    switch (currentTask.status) {
       case TaskStatus.pending:
-        repository.startTask(task.id);
+        await repository.startTask(currentTask.id);
         break;
       case TaskStatus.inProgress:
-        repository.completeTask(task.id);
+        await repository.completeTask(currentTask.id);
         break;
       case TaskStatus.completed:
       case TaskStatus.missed:
-        repository.reopenTask(task.id);
+        await repository.reopenTask(currentTask.id);
         break;
     }
   }
 
-  String _actionLabel() {
-    switch (task.status) {
+  String _actionLabel(TaskStatus status) {
+    switch (status) {
       case TaskStatus.pending:
         return 'Start Task';
       case TaskStatus.inProgress:
@@ -163,134 +158,138 @@ class TaskDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(task.status);
+    final repository = TaskRepository.instance;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Task Details',
-          style: AppTextStyles.title,
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => _editTask(context),
-            tooltip: 'Edit task',
-            icon: const Icon(Icons.edit_rounded),
-          ),
-          IconButton(
-            onPressed: () => _deleteTask(context),
-            tooltip: 'Delete task',
-            icon: const Icon(Icons.delete_outline_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                task.title,
-                style: AppTextStyles.headline,
+    return AnimatedBuilder(
+      animation: repository,
+      builder: (context, _) {
+        final currentTask =
+            repository.tasks.cast<Task?>().firstWhere(
+              (item) => item?.id == task.id,
+              orElse: () => task,
+            ) ??
+            task;
+
+        final statusColor = _statusColor(currentTask.status);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Task Details', style: AppTextStyles.title),
+            actions: [
+              IconButton(
+                onPressed: () => _editTask(context, currentTask),
+                tooltip: 'Edit task',
+                icon: const Icon(Icons.edit_rounded),
               ),
-
-              const SizedBox(height: AppSpacing.sm),
-
-              if (task.description != null &&
-                  task.description!.isNotEmpty)
-                Text(
-                  task.description!,
-                  style: AppTextStyles.body,
-                ),
-
-              const SizedBox(height: AppSpacing.xl),
-
-              _InfoCard(
-                icon: Icons.flag_rounded,
-                title: 'Priority',
-                value: _priorityLabel(task.priority),
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              _InfoCard(
-                icon: Icons.category_rounded,
-                title: 'Category',
-                value: task.category,
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              _InfoCard(
-                icon: Icons.schedule_rounded,
-                title: 'Estimated Duration',
-                value: '${task.estimatedMinutes} minutes',
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              _InfoCard(
-                icon: Icons.event_rounded,
-                title: 'Deadline',
-                value: _formatDeadline(task.deadline),
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _statusIcon(task.status),
-                        color: statusColor,
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Text(
-                          'Status',
-                          style: AppTextStyles.label,
-                        ),
-                      ),
-                      Text(
-                        _statusLabel(task.status),
-                        style: TextStyle(
-                          color: statusColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.xxl),
-
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: _handleStatusAction,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(_actionLabel()),
-                ),
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _editTask(context),
-                  icon: const Icon(Icons.edit_rounded),
-                  label: const Text('Edit Task'),
-                ),
+              IconButton(
+                onPressed: () => _deleteTask(context, currentTask),
+                tooltip: 'Delete task',
+                icon: const Icon(Icons.delete_outline_rounded),
               ),
             ],
           ),
-        ),
-      ),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(currentTask.title, style: AppTextStyles.headline),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (currentTask.description != null &&
+                      currentTask.description!.isNotEmpty)
+                    Text(currentTask.description!, style: AppTextStyles.body),
+                  const SizedBox(height: AppSpacing.xl),
+                  _InfoCard(
+                    icon: Icons.flag_rounded,
+                    title: 'Priority',
+                    value: _priorityLabel(currentTask.priority),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _InfoCard(
+                    icon: Icons.category_rounded,
+                    title: 'Category',
+                    value: currentTask.category,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _InfoCard(
+                    icon: Icons.schedule_rounded,
+                    title: 'Estimated Duration',
+                    value: '${currentTask.estimatedMinutes} minutes',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _InfoCard(
+                    icon: Icons.event_rounded,
+                    title: 'Deadline',
+                    value: _formatDeadline(currentTask.deadline),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _statusIcon(currentTask.status),
+                            color: statusColor,
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text('Status', style: AppTextStyles.label),
+                          ),
+                          DropdownButton<TaskStatus>(
+                            key: const ValueKey('task_details_status_dropdown'),
+                            value: currentTask.status,
+                            underline: const SizedBox.shrink(),
+                            items: TaskStatus.values.map((status) {
+                              return DropdownMenuItem<TaskStatus>(
+                                value: status,
+                                child: Text(
+                                  _statusLabel(status),
+                                  style: TextStyle(
+                                    color: _statusColor(status),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (status) async {
+                              if (status != null) {
+                                await repository.updateTaskStatus(
+                                  currentTask.id,
+                                  status,
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxl),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _handleStatusAction(currentTask),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(_actionLabel(currentTask.status)),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _editTask(context, currentTask),
+                      icon: const Icon(Icons.edit_rounded),
+                      label: const Text('Edit Task'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -313,21 +312,10 @@ class _InfoCard extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Row(
           children: [
-            Icon(
-              icon,
-              color: AppColors.primaryLight,
-            ),
+            Icon(icon, color: AppColors.primaryLight),
             const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                title,
-                style: AppTextStyles.label,
-              ),
-            ),
-            Text(
-              value,
-              style: AppTextStyles.title,
-            ),
+            Expanded(child: Text(title, style: AppTextStyles.label)),
+            Text(value, style: AppTextStyles.title),
           ],
         ),
       ),

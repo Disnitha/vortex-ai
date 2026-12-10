@@ -464,5 +464,179 @@ void main() {
       expect(secondResult, firstResult);
       expect(firstResult, ['urgent', 'first', 'last']);
     });
+
+    test('prioritizes a task due exactly six hours from now', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final beyondSixHours = Task(
+        id: '1',
+        title: 'Beyond six hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 6, minutes: 1)),
+        createdAt: now,
+      );
+
+      final exactlySixHours = Task(
+        id: '2',
+        title: 'Exactly six hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 6)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        beyondSixHours,
+        exactlySixHours,
+      ]);
+
+      expect(result.first.id, '2');
+    });
+
+    test('applies the 24-hour deadline urgency boundary correctly', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final beyond24Hours = Task(
+        id: '1',
+        title: 'Beyond 24 hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 24, minutes: 1)),
+        createdAt: now,
+      );
+
+      final exactly24Hours = Task(
+        id: '2',
+        title: 'Exactly 24 hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 24)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        beyond24Hours,
+        exactly24Hours,
+      ]);
+
+      expect(result.first.id, '2');
+    });
+
+    test('applies the 48-hour deadline urgency boundary correctly', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final beyond48Hours = Task(
+        id: '1',
+        title: 'Beyond 48 hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 48, minutes: 1)),
+        createdAt: now,
+      );
+
+      final exactly48Hours = Task(
+        id: '2',
+        title: 'Exactly 48 hours',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 60,
+        deadline: now.add(const Duration(hours: 48)),
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        beyond48Hours,
+        exactly48Hours,
+      ]);
+
+      expect(result.first.id, '2');
+    });
+
+    test('treats a deadline exactly at the current time as overdue', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final noDeadlineTask = Task(
+        id: '1',
+        title: 'Urgent without deadline',
+        priority: TaskPriority.urgent,
+        estimatedMinutes: 60,
+        createdAt: now,
+      );
+
+      final deadlineNowTask = Task(
+        id: '2',
+        title: 'Deadline now',
+        priority: TaskPriority.low,
+        estimatedMinutes: 60,
+        deadline: now,
+        createdAt: now,
+      );
+
+      final result = fixedScheduler.prioritizeTasks([
+        noDeadlineTask,
+        deadlineNowTask,
+      ]);
+
+      expect(result.first.id, '2');
+    });
+
+    test('returns an empty list when there are no tasks', () {
+      final result = scheduler.prioritizeTasks([]);
+
+      expect(result, isEmpty);
+    });
+
+    test('returns an empty list when all tasks are completed or missed', () {
+      final now = DateTime(2026, 10, 1, 8);
+
+      final tasks = [
+        Task(
+          id: '1',
+          title: 'Completed',
+          status: TaskStatus.completed,
+          createdAt: now,
+        ),
+        Task(
+          id: '2',
+          title: 'Missed',
+          status: TaskStatus.missed,
+          createdAt: now,
+        ),
+      ];
+
+      final result = scheduler.prioritizeTasks(tasks);
+
+      expect(result, isEmpty);
+    });
+
+    test('does not modify the original task list', () {
+      final now = DateTime(2026, 10, 1, 8);
+      final fixedScheduler = AiScheduler(clock: () => now);
+
+      final tasks = [
+        Task(
+          id: '1',
+          title: 'Low priority',
+          priority: TaskPriority.low,
+          createdAt: now,
+        ),
+        Task(
+          id: '2',
+          title: 'Urgent priority',
+          priority: TaskPriority.urgent,
+          createdAt: now,
+        ),
+      ];
+
+      final originalOrder = tasks.map((task) => task.id).toList();
+
+      fixedScheduler.prioritizeTasks(tasks);
+
+      expect(tasks.map((task) => task.id).toList(), originalOrder);
+    });
   });
 }

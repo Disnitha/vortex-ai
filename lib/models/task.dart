@@ -1,3 +1,4 @@
+
 enum TaskPriority { low, medium, high, urgent }
 
 enum TaskStatus { pending, inProgress, completed, missed }
@@ -31,6 +32,7 @@ class Task {
     String? id,
     String? title,
     String? description,
+    bool clearDescription = false,
     TaskPriority? priority,
     TaskStatus? status,
     DateTime? deadline,
@@ -43,7 +45,7 @@ class Task {
     return Task(
       id: id ?? this.id,
       title: title ?? this.title,
-      description: description ?? this.description,
+      description: clearDescription ? null : description ?? this.description,
       priority: priority ?? this.priority,
       status: status ?? this.status,
       deadline: clearDeadline ? null : deadline ?? this.deadline,

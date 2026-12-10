@@ -271,6 +271,7 @@ void main() {
       expect(scheduledTaskBlocks, isNotEmpty);
       expect(scheduledTaskBlocks.first.taskId, 'urgent');
     });
+
     test('considers deadlines when scheduling tasks', () {
       final optimizer = ScheduleOptimizer();
 
@@ -343,6 +344,213 @@ void main() {
       expect(scheduledBlocks, isNotEmpty);
       expect(scheduledBlocks.first.taskId, 'physics');
     });
+    test(
+      'ignores completed and missed tasks when evaluating schedule quality',
+      () {
+        final optimizer = ScheduleOptimizer();
+
+        final start = DateTime(2026, 11, 17, 9, 0);
+        final end = DateTime(2026, 11, 17, 13, 0);
+
+        final completedTask = Task(
+          id: 'completed',
+          title: 'Completed task',
+          estimatedMinutes: 60,
+          status: TaskStatus.completed,
+          createdAt: start,
+        );
+
+        final missedTask = Task(
+          id: 'missed',
+          title: 'Missed task',
+          estimatedMinutes: 60,
+          status: TaskStatus.missed,
+          createdAt: start,
+        );
+
+        final pendingTask = Task(
+          id: 'pending',
+          title: 'Pending task',
+          estimatedMinutes: 60,
+          status: TaskStatus.pending,
+          createdAt: start,
+        );
+
+        final resultWithInactiveTasks = optimizer.optimize(
+          tasks: [completedTask, missedTask, pendingTask],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final resultWithPendingOnly = optimizer.optimize(
+          tasks: [pendingTask],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        expect(
+          resultWithInactiveTasks.quality.overallScore,
+          resultWithPendingOnly.quality.overallScore,
+        );
+      },
+    );
+    test('keeps the first candidate when quality scores are equal', () {
+      final qualityAnalyzer = _EqualQualityAnalyzer();
+      final optimizer = ScheduleOptimizer(qualityAnalyzer: qualityAnalyzer);
+
+      final start = DateTime(2026, 11, 18, 9, 0);
+      final end = DateTime(2026, 11, 18, 13, 0);
+
+      final tasks = [
+        Task(
+          id: 'short',
+          title: 'Short task',
+          estimatedMinutes: 30,
+          createdAt: start,
+        ),
+        Task(
+          id: 'long',
+          title: 'Long task',
+          estimatedMinutes: 90,
+          createdAt: start,
+        ),
+      ];
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(4));
+
+      final firstCandidate = qualityAnalyzer.evaluatedSchedules.first;
+
+      final selectedSchedule = result.blocks
+          .where((block) => !block.isBreak)
+          .map((block) => block.taskId)
+          .toList();
+
+      expect(selectedSchedule, firstCandidate);
+    });
+
+test('schedules in-progress tasks and excludes inactive tasks', () {
+  final optimizer = ScheduleOptimizer();
+
+  final start = DateTime(2026, 11, 20, 9, 0);
+  final end = DateTime(2026, 11, 20, 13, 0);
+
+  final tasks = [
+    Task(
+      id: 'in_progress',
+      title: 'In Progress Task',
+      estimatedMinutes: 60,
+      status: TaskStatus.inProgress,
+      createdAt: start,
+    ),
+    Task(
+      id: 'completed',
+      title: 'Completed Task',
+      estimatedMinutes: 60,
+      status: TaskStatus.completed,
+      createdAt: start,
+    ),
+    Task(
+      id: 'missed',
+      title: 'Missed Task',
+      estimatedMinutes: 60,
+      status: TaskStatus.missed,
+      createdAt: start,
+    ),
+  ];
+
+  final result = optimizer.optimize(
+    tasks: tasks,
+    availableStart: start,
+    availableEnd: end,
+  );
+
+  expect(
+    result.blocks.any((block) => block.taskId == 'in_progress'),
+    isTrue,
+  );
+  expect(
+    result.blocks.any((block) => block.taskId == 'completed'),
+    isFalse,
+  );
+  expect(
+    result.blocks.any((block) => block.taskId == 'missed'),
+    isFalse,
+  );
+});
+
+test('does not modify the original task list during optimization', () {
+  final optimizer = ScheduleOptimizer();
+
+  final start = DateTime(2026, 11, 20, 9, 0);
+
+  final tasks = [
+    Task(
+      id: 'long',
+      title: 'Long Task',
+      estimatedMinutes: 120,
+      priority: TaskPriority.low,
+      createdAt: start,
+    ),
+    Task(
+      id: 'short',
+      title: 'Short Task',
+      estimatedMinutes: 30,
+      priority: TaskPriority.high,
+      createdAt: start,
+    ),
+    Task(
+      id: 'medium',
+      title: 'Medium Task',
+      estimatedMinutes: 60,
+      priority: TaskPriority.medium,
+      createdAt: start,
+    ),
+  ];
+
+  final originalOrder = tasks.map((task) => task.id).toList();
+
+  optimizer.optimize(
+    tasks: tasks,
+    availableStart: start,
+    availableEnd: start.add(const Duration(hours: 6)),
+  );
+
+  expect(
+    tasks.map((task) => task.id).toList(),
+    originalOrder,
+  );
+});
+
+test('returns no generated blocks when tasks are empty and preserves existing blocks', () {
+  final optimizer = ScheduleOptimizer();
+
+  final start = DateTime(2026, 11, 20, 9, 0);
+
+  final protectedBlock = TimeBlock(
+    id: 'existing_event',
+    taskId: 'appointment',
+    startTime: start,
+    endTime: start.add(const Duration(minutes: 30)),
+  );
+
+  final result = optimizer.optimize(
+    tasks: [],
+    availableStart: start,
+    availableEnd: start.add(const Duration(hours: 3)),
+    existingBlocks: [protectedBlock],
+  );
+
+  expect(result.blocks, isEmpty);
+  expect(result.protectedBlocks, [protectedBlock]);
+  expect(result.allBlocks, [protectedBlock]);
+});
+
   });
 }
 
@@ -383,6 +591,35 @@ class _TestQualityAnalyzer extends ScheduleQualityAnalyzer {
       workloadBalance: 100,
       timeUtilization: 100,
       overallScore: score,
+    );
+  }
+}
+
+class _EqualQualityAnalyzer extends ScheduleQualityAnalyzer {
+  final List<List<String>> evaluatedSchedules = [];
+
+  @override
+  ScheduleQualityResult analyze({
+    required List<Task> tasks,
+    required List<TimeBlock> scheduledBlocks,
+    required DateTime availableStart,
+    required DateTime availableEnd,
+  }) {
+    evaluatedSchedules.add(
+      scheduledBlocks
+          .where((block) => !block.isBreak)
+          .map((block) => block.taskId)
+          .toList(),
+    );
+
+    return const ScheduleQualityResult(
+      taskCoverage: 100,
+      deadlineSafety: 100,
+      priorityFulfilment: 100,
+      conflictScore: 100,
+      workloadBalance: 100,
+      timeUtilization: 100,
+      overallScore: 80,
     );
   }
 }
