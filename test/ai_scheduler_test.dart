@@ -367,36 +367,40 @@ void main() {
         expect(result[1].id, 'slightly-overdue');
       },
     );
-    test('long-overdue tasks can outrank higher-priority overdue tasks', () {
-      final now = DateTime(2026, 10, 1, 8);
-      final fixedScheduler = AiScheduler(clock: () => now);
+test('AiScheduler preserves priority over extreme overdue duration', () {
+  final now = DateTime(2026, 10, 1, 8);
 
-      final slightlyOverdueHighPriority = Task(
-        id: 'high',
-        title: 'High-priority task overdue by 30 minutes',
-        priority: TaskPriority.high,
-        estimatedMinutes: 60,
-        deadline: now.subtract(const Duration(minutes: 30)),
-        createdAt: now,
-      );
+  final highPriorityTask = Task(
+    id: 'high',
+    title: 'High-priority task overdue by 30 minutes',
+    priority: TaskPriority.high,
+    estimatedMinutes: 60,
+    deadline: now.subtract(const Duration(minutes: 30)),
+    createdAt: now,
+  );
 
-      final severelyOverdueLowPriority = Task(
-        id: 'low',
-        title: 'Low-priority task overdue by 3 days',
-        priority: TaskPriority.low,
-        estimatedMinutes: 60,
-        deadline: now.subtract(const Duration(days: 3)),
-        createdAt: now,
-      );
+  final lowPriorityTask = Task(
+    id: 'low',
+    title: 'Low-priority task overdue by 3 days',
+    priority: TaskPriority.low,
+    estimatedMinutes: 60,
+    deadline: now.subtract(const Duration(days: 3)),
+    createdAt: now,
+  );
 
-      final result = fixedScheduler.prioritizeTasks([
-        slightlyOverdueHighPriority,
-        severelyOverdueLowPriority,
-      ]);
+  final scheduler = AiScheduler(clock: () => now);
 
-      expect(result.first.id, 'low');
-      expect(result[1].id, 'high');
-    });
+  final result = scheduler.prioritizeTasks([
+    lowPriorityTask,
+    highPriorityTask,
+  ]);
+
+  expect(result.map((task) => task.id).toList(), [
+    'high',
+    'low',
+  ]);
+});
+
 
     test('preserves input order when task scores and tie-breakers match', () {
       final now = DateTime(2026, 10, 1, 8);
@@ -638,5 +642,108 @@ void main() {
 
       expect(tasks.map((task) => task.id).toList(), originalOrder);
     });
+
+test('AiScheduler prevents overdue and in-progress bonuses from overpowering priority', () {
+  final now = DateTime(2026, 10, 1, 8);
+
+  final mediumPriorityTask = Task(
+    id: 'medium',
+    title: 'Medium-priority overdue task',
+    priority: TaskPriority.medium,
+    estimatedMinutes: 60,
+    deadline: now.subtract(const Duration(days: 10)),
+    createdAt: now,
+    status: TaskStatus.pending,
+  );
+
+  final lowPriorityTask = Task(
+    id: 'low',
+    title: 'Low-priority overdue task in progress',
+    priority: TaskPriority.low,
+    estimatedMinutes: 60,
+    deadline: now.subtract(const Duration(days: 10)),
+    createdAt: now,
+    status: TaskStatus.inProgress,
+  );
+
+  final scheduler = AiScheduler(clock: () => now);
+
+  final result = scheduler.prioritizeTasks([
+    lowPriorityTask,
+    mediumPriorityTask,
+  ]);
+
+  expect(result.map((task) => task.id).toList(), [
+    'medium',
+    'low',
+  ]);
+});
+
+test('AiScheduler prioritizes earlier deadlines when scores are equal', () {
+  final now = DateTime(2026, 10, 1, 8);
+
+  final laterTask = Task(
+    id: 'later',
+    title: 'Later deadline',
+    priority: TaskPriority.medium,
+    estimatedMinutes: 60,
+    deadline: now.add(const Duration(hours: 18)),
+    createdAt: now,
+  );
+
+  final earlierTask = Task(
+    id: 'earlier',
+    title: 'Earlier deadline',
+    priority: TaskPriority.medium,
+    estimatedMinutes: 60,
+    deadline: now.add(const Duration(hours: 12)),
+    createdAt: now,
+  );
+
+  final scheduler = AiScheduler(clock: () => now);
+
+  final result = scheduler.prioritizeTasks([
+    laterTask,
+    earlierTask,
+  ]);
+
+  expect(result.map((task) => task.id).toList(), [
+    'earlier',
+    'later',
+  ]);
+});
+
+test('AiScheduler prioritizes tasks with deadlines when scores are equal', () {
+  final now = DateTime(2026, 10, 1, 8);
+
+  final noDeadlineTask = Task(
+    id: 'no_deadline',
+    title: 'Task without deadline',
+    priority: TaskPriority.medium,
+    estimatedMinutes: 60,
+    createdAt: now,
+  );
+
+  final deadlineTask = Task(
+    id: 'with_deadline',
+    title: 'Task with distant deadline',
+    priority: TaskPriority.medium,
+    estimatedMinutes: 60,
+    deadline: now.add(const Duration(days: 10)),
+    createdAt: now,
+  );
+
+  final scheduler = AiScheduler(clock: () => now);
+
+  final result = scheduler.prioritizeTasks([
+    noDeadlineTask,
+    deadlineTask,
+  ]);
+
+  expect(result.map((task) => task.id).toList(), [
+    'with_deadline',
+    'no_deadline',
+  ]);
+});
   });
 }

@@ -55,33 +55,37 @@ class AiScheduler {
     return pendingTasks;
   }
 
-  int _calculateTaskScore(Task task, DateTime now) {
-    var score = _priorityScore(task.priority) * 100;
+int _calculateTaskScore(Task task, DateTime now) {
+  var score = _priorityScore(task.priority) * 100;
 
-    if (task.deadline != null) {
-      final timeUntilDeadline = task.deadline!.difference(now);
+  if (task.deadline != null) {
+    final timeUntilDeadline = task.deadline!.difference(now);
 
-      if (timeUntilDeadline.isNegative || timeUntilDeadline == Duration.zero) {
-        final overdueDuration = now.difference(task.deadline!);
-        final overdueHours = overdueDuration.inHours;
-        final overdueBonus = (overdueHours * 10).clamp(0, 600);
+    if (timeUntilDeadline.isNegative || timeUntilDeadline == Duration.zero) {
+      final overdueDuration = now.difference(task.deadline!);
+      final overdueHours = overdueDuration.inHours;
 
-        score += 350 + overdueBonus;
-      } else if (timeUntilDeadline <= const Duration(hours: 6)) {
-        score += 80;
-      } else if (timeUntilDeadline <= const Duration(hours: 24)) {
-        score += 50;
-      } else if (timeUntilDeadline <= const Duration(hours: 48)) {
-        score += 25;
-      }
+      // Cap the overdue-duration bonus so it cannot overpower
+      // the next priority level, even with the in-progress bonus.
+      final overdueBonus = (overdueHours * 10).clamp(0, 80);
+
+      score += 350 + overdueBonus;
+    } else if (timeUntilDeadline <= const Duration(hours: 6)) {
+      score += 80;
+    } else if (timeUntilDeadline <= const Duration(hours: 24)) {
+      score += 50;
+    } else if (timeUntilDeadline <= const Duration(hours: 48)) {
+      score += 25;
     }
-
-    if (task.status == TaskStatus.inProgress) {
-      score += 10;
-    }
-
-    return score;
   }
+
+  if (task.status == TaskStatus.inProgress) {
+    score += 10;
+  }
+
+  return score;
+}
+
 
   int _priorityScore(TaskPriority priority) {
     switch (priority) {
