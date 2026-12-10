@@ -241,6 +241,89 @@ void main() {
       expect(Hive.box('scheduled_tasks').length, 1);
     });
 
+    test('removes every scheduled block belonging to a task', () async {
+      await repository.addScheduledTasks([
+        createTask(
+          id: 'physics_work_1',
+          taskId: 'physics',
+          startTime: DateTime(2026, 11, 23, 8),
+          endTime: DateTime(2026, 11, 23, 9),
+        ),
+        createTask(
+          id: 'physics_break',
+          taskId: 'physics',
+          startTime: DateTime(2026, 11, 23, 9),
+          endTime: DateTime(2026, 11, 23, 9, 10),
+          blockType: ScheduledBlockType.shortBreak,
+        ),
+        createTask(
+          id: 'physics_work_2',
+          taskId: 'physics',
+          startTime: DateTime(2026, 11, 24, 8),
+          endTime: DateTime(2026, 11, 24, 9),
+        ),
+        createTask(
+          id: 'ict_work',
+          taskId: 'ict',
+          startTime: DateTime(2026, 11, 23, 10),
+          endTime: DateTime(2026, 11, 23, 11),
+        ),
+      ]);
+
+      await repository.removeScheduledTasksForTask('physics');
+
+      expect(repository.scheduledTasks.map((task) => task.id).toList(), [
+        'ict_work',
+      ]);
+
+      final box = Hive.box('scheduled_tasks');
+
+      expect(box.containsKey('physics_work_1'), isFalse);
+      expect(box.containsKey('physics_break'), isFalse);
+      expect(box.containsKey('physics_work_2'), isFalse);
+      expect(box.containsKey('ict_work'), isTrue);
+    });
+
+    test('does nothing when removing blocks for a nonexistent task', () async {
+      final task = createTask(
+        id: 'ict_work',
+        taskId: 'ict',
+        startTime: DateTime(2026, 11, 23, 8),
+        endTime: DateTime(2026, 11, 23, 9),
+      );
+
+      await repository.addScheduledTask(task);
+
+      await repository.removeScheduledTasksForTask('missing_task');
+
+      expect(repository.scheduledTasks, hasLength(1));
+      expect(repository.scheduledTasks.first.id, 'ict_work');
+      expect(Hive.box('scheduled_tasks').containsKey('ict_work'), isTrue);
+    });
+
+    test('removes only blocks matching the exact task ID', () async {
+      await repository.addScheduledTasks([
+        createTask(
+          id: 'physics_work',
+          taskId: 'physics',
+          startTime: DateTime(2026, 11, 23, 8),
+          endTime: DateTime(2026, 11, 23, 9),
+        ),
+        createTask(
+          id: 'physics_extra',
+          taskId: 'physics_extra',
+          startTime: DateTime(2026, 11, 23, 9),
+          endTime: DateTime(2026, 11, 23, 10),
+        ),
+      ]);
+
+      await repository.removeScheduledTasksForTask('physics');
+
+      expect(repository.scheduledTasks.map((task) => task.id).toList(), [
+        'physics_extra',
+      ]);
+    });
+
     test('clears all scheduled tasks', () async {
       await repository.addScheduledTask(
         createTask(
