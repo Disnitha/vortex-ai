@@ -528,5 +528,63 @@ void main() {
 
       expect(repository.scheduledTasks, isEmpty);
     });
+    test('removes only future scheduled blocks for a task', () async {
+      final now = DateTime(2026, 12, 11, 10);
+
+      final blocks = [
+        ScheduledTask(
+          id: 'past',
+          taskId: 'task-1',
+          startTime: now.subtract(const Duration(hours: 2)),
+          endTime: now.subtract(const Duration(hours: 1)),
+        ),
+        ScheduledTask(
+          id: 'ongoing',
+          taskId: 'task-1',
+          startTime: now.subtract(const Duration(minutes: 30)),
+          endTime: now.add(const Duration(minutes: 30)),
+        ),
+        ScheduledTask(
+          id: 'future-work',
+          taskId: 'task-1',
+          startTime: now.add(const Duration(hours: 1)),
+          endTime: now.add(const Duration(hours: 2)),
+        ),
+        ScheduledTask(
+          id: 'future-break',
+          taskId: 'task-1',
+          startTime: now.add(const Duration(hours: 2)),
+          endTime: now.add(const Duration(hours: 2, minutes: 10)),
+          blockType: ScheduledBlockType.shortBreak,
+        ),
+        ScheduledTask(
+          id: 'other-task',
+          taskId: 'task-2',
+          startTime: now.add(const Duration(hours: 1)),
+          endTime: now.add(const Duration(hours: 2)),
+        ),
+      ];
+
+      for (final block in blocks) {
+        await repository.addScheduledTask(block);
+      }
+
+      await repository.removeFutureScheduledTasksForTask('task-1', from: now);
+
+      final remaining = repository.scheduledTasks;
+
+      expect(remaining.map((task) => task.id).toSet(), {
+        'past',
+        'ongoing',
+        'other-task',
+      });
+
+      final box = Hive.box('scheduled_tasks');
+
+      expect(box.containsKey('future-work'), isFalse);
+      expect(box.containsKey('future-break'), isFalse);
+      expect(box.containsKey('past'), isTrue);
+      expect(box.containsKey('ongoing'), isTrue);
+    });
   });
 }
