@@ -129,7 +129,7 @@ void main() {
       final result = engine.findAvailableSlot(
         task: task,
         availableStart: DateTime(2026, 9, 22, 9, 0),
-        availableEnd: DateTime(2026, 9, 12, 12, 0),
+        availableEnd: DateTime(2026, 9, 22, 12, 0),
         existingBlocks: [],
       );
 
