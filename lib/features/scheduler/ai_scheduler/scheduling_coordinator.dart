@@ -219,7 +219,13 @@ class SchedulingCoordinator {
 
     Task? bestTask;
     var bestScore = -1;
+    Duration? bestDeadlineSlack;
     DateTime? bestProjectedEnd;
+
+    Duration? calculateDeadlineSlack(Task task, DateTime? projectedEnd) {
+      if (task.deadline == null || projectedEnd == null) return null;
+      return task.deadline!.difference(projectedEnd);
+    }
 
     for (final task in remainingTasks) {
       final projectedEnd = _projectTaskEndTime(
@@ -241,14 +247,31 @@ class SchedulingCoordinator {
         );
       }
 
+      final deadlineSlack = calculateDeadlineSlack(task, projectedEnd);
+
+      final betterScore = score > bestScore;
+      final sameScore = score == bestScore;
+
+      final tighterDeadline =
+          sameScore &&
+          deadlineSlack != null &&
+          (bestDeadlineSlack == null ||
+              deadlineSlack.compareTo(bestDeadlineSlack) < 0);
+
+      final sameSlack = sameScore && deadlineSlack == bestDeadlineSlack;
+
+      final earlierCompletion =
+          sameSlack &&
+          projectedEnd != null &&
+          (bestProjectedEnd == null || projectedEnd.isBefore(bestProjectedEnd));
+
       if (bestTask == null ||
-          score > bestScore ||
-          (score == bestScore &&
-              projectedEnd != null &&
-              (bestProjectedEnd == null ||
-                  projectedEnd.isBefore(bestProjectedEnd)))) {
+          betterScore ||
+          tighterDeadline ||
+          earlierCompletion) {
         bestTask = task;
         bestScore = score;
+        bestDeadlineSlack = deadlineSlack;
         bestProjectedEnd = projectedEnd;
       }
     }
@@ -278,7 +301,9 @@ class SchedulingCoordinator {
           );
         }
 
-        return score == bestScore;
+        final deadlineSlack = calculateDeadlineSlack(task, projectedEnd);
+
+        return score == bestScore && deadlineSlack == bestDeadlineSlack;
       }).toList();
 
       if (equallyScoredShorterTasks.isNotEmpty) {

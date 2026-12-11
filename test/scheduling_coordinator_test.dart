@@ -1612,5 +1612,41 @@ void main() {
         );
       },
     );
+
+    test('prefers tighter deadline slack when urgency scores are equal', () {
+      final start = DateTime(2026, 9, 23, 8, 0);
+      final end = DateTime(2026, 9, 23, 10, 0);
+
+      final shorterTask = Task(
+        id: 'shorter-task',
+        title: 'Shorter task',
+        estimatedMinutes: 30,
+        priority: TaskPriority.medium,
+        deadline: DateTime(2026, 9, 23, 9, 30),
+        createdAt: start,
+      );
+
+      final tighterDeadlineTask = Task(
+        id: 'tighter-deadline-task',
+        title: 'Tighter deadline task',
+        estimatedMinutes: 60,
+        priority: TaskPriority.medium,
+        deadline: DateTime(2026, 9, 23, 9, 15),
+        createdAt: start,
+      );
+
+      final result = coordinator.generateSchedule(
+        tasks: [shorterTask, tighterDeadlineTask],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(workBlocks, hasLength(2));
+      expect(workBlocks.first.taskId, tighterDeadlineTask.id);
+      expect(workBlocks.first.endTime, DateTime(2026, 9, 23, 9, 0));
+    });
   });
 }
