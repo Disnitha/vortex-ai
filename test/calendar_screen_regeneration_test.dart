@@ -115,13 +115,20 @@ void main() {
       await resetRepositories(tester);
       await pumpCalendar(tester);
 
+      final now = DateTime.now();
+      final scheduledDate = DateTime(now.year, now.month, now.day + 1);
+
+      // Select tomorrow to guarantee a full planning window.
+      await tester.tap(find.text('${scheduledDate.day}'));
+      await tester.pumpAndSettle();
+
       final task = createTask(id: 'created_task');
 
       await saveTask(tester, task);
       await waitForRegeneration(tester);
 
       final scheduled = scheduleRepository.getScheduledTasksForDate(
-        DateTime.now(),
+        scheduledDate,
       );
 
       expect(
@@ -136,27 +143,36 @@ void main() {
       await resetRepositories(tester);
 
       final task = createTask(id: 'edited_task');
-
       await saveTask(tester, task);
 
       final now = DateTime.now();
+      final scheduledDate = DateTime(now.year, now.month, now.day + 1);
 
       await saveBlock(
         tester,
         createBlock(
           id: 'old_edited_block',
           taskId: task.id,
-          start: now.add(const Duration(minutes: 30)),
-          end: now.add(const Duration(minutes: 90)),
+          start: scheduledDate.add(const Duration(minutes: 30)),
+          end: scheduledDate.add(const Duration(minutes: 90)),
         ),
       );
 
       await pumpCalendar(tester);
 
+      // Select tomorrow so regeneration has a full planning window.
+      await tester.tap(find.text('${scheduledDate.day}'));
+      await tester.pumpAndSettle();
+
       final updatedTask = task.copyWith(
         priority: TaskPriority.urgent,
         estimatedMinutes: 90,
-        deadline: DateTime(now.year, now.month, now.day, 22),
+        deadline: DateTime(
+          scheduledDate.year,
+          scheduledDate.month,
+          scheduledDate.day,
+          22,
+        ),
       );
 
       await tester.runAsync(() async {
@@ -165,7 +181,9 @@ void main() {
 
       await waitForRegeneration(tester);
 
-      final scheduled = scheduleRepository.getScheduledTasksForDate(now);
+      final scheduled = scheduleRepository.getScheduledTasksForDate(
+        scheduledDate,
+      );
 
       expect(scheduled.any((block) => block.id == 'old_edited_block'), isFalse);
 
@@ -275,15 +293,16 @@ void main() {
       await saveTask(tester, taskB);
 
       final now = DateTime.now();
-      final tomorrow = DateTime(now.year, now.month, now.day + 1, 9);
+      final scheduledDate = DateTime(now.year, now.month, now.day + 1);
+      final followingDay = scheduledDate.add(const Duration(days: 1));
 
       await saveBlock(
         tester,
         createBlock(
           id: 'changed_today',
           taskId: taskA.id,
-          start: now.add(const Duration(minutes: 30)),
-          end: now.add(const Duration(minutes: 60)),
+          start: scheduledDate.add(const Duration(hours: 7, minutes: 30)),
+          end: scheduledDate.add(const Duration(hours: 8)),
         ),
       );
 
@@ -292,8 +311,8 @@ void main() {
         createBlock(
           id: 'other_task_today',
           taskId: taskB.id,
-          start: now.add(const Duration(hours: 2)),
-          end: now.add(const Duration(hours: 2, minutes: 30)),
+          start: scheduledDate.add(const Duration(hours: 9)),
+          end: scheduledDate.add(const Duration(hours: 9, minutes: 30)),
         ),
       );
 
@@ -302,12 +321,16 @@ void main() {
         createBlock(
           id: 'changed_task_tomorrow',
           taskId: taskA.id,
-          start: tomorrow,
-          end: tomorrow.add(const Duration(minutes: 60)),
+          start: followingDay.add(const Duration(hours: 9)),
+          end: followingDay.add(const Duration(hours: 10)),
         ),
       );
 
       await pumpCalendar(tester);
+
+      // Regenerate tomorrow's schedule.
+      await tester.tap(find.text('${scheduledDate.day}'));
+      await tester.pumpAndSettle();
 
       await tester.runAsync(() async {
         await taskRepository.updateTask(taskA.copyWith(estimatedMinutes: 90));
@@ -315,10 +338,12 @@ void main() {
 
       await waitForRegeneration(tester);
 
-      final todayBlocks = scheduleRepository.getScheduledTasksForDate(now);
+      final todayBlocks = scheduleRepository.getScheduledTasksForDate(
+        scheduledDate,
+      );
 
-      final tomorrowBlocks = scheduleRepository.getScheduledTasksForDate(
-        tomorrow,
+      final followingDayBlocks = scheduleRepository.getScheduledTasksForDate(
+        followingDay,
       );
 
       expect(
@@ -327,7 +352,7 @@ void main() {
       );
 
       expect(
-        tomorrowBlocks.any((block) => block.id == 'changed_task_tomorrow'),
+        followingDayBlocks.any((block) => block.id == 'changed_task_tomorrow'),
         isTrue,
       );
     });
