@@ -1416,5 +1416,91 @@ void main() {
       expect(result.timeUtilization, 0);
       expect(result.overallScore, 91);
     });
+
+    test('rewards evenly distributed workload across the day', () {
+      final start = DateTime(2026, 12, 11, 8);
+
+      final blocks = List.generate(
+        4,
+        (index) => TimeBlock(
+          id: 'task_$index',
+          taskId: 'task_$index',
+          startTime: start.add(Duration(hours: index)),
+          endTime: start.add(Duration(hours: index, minutes: 30)),
+        ),
+      );
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: const [],
+        scheduledBlocks: blocks,
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 4)),
+      );
+
+      expect(result.workloadBalance, 100);
+    });
+
+    test('penalizes workload concentrated in one part of the day', () {
+      final start = DateTime(2026, 12, 11, 8);
+
+      final blocks = [
+        TimeBlock(
+          id: 'task_1',
+          taskId: 'task_1',
+          startTime: start,
+          endTime: start.add(const Duration(minutes: 60)),
+        ),
+        TimeBlock(
+          id: 'task_2',
+          taskId: 'task_2',
+          startTime: start.add(const Duration(minutes: 60)),
+          endTime: start.add(const Duration(minutes: 120)),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: const [],
+        scheduledBlocks: blocks,
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 4)),
+      );
+
+      expect(result.workloadBalance, lessThan(100));
+    });
+
+    test('does not count breaks as workload', () {
+      final start = DateTime(2026, 12, 11, 8);
+
+      final blocks = [
+        TimeBlock(
+          id: 'work_1',
+          taskId: 'task_1',
+          startTime: start,
+          endTime: start.add(const Duration(minutes: 30)),
+        ),
+        TimeBlock(
+          id: 'break_1',
+          taskId: 'break',
+          startTime: start.add(const Duration(minutes: 30)),
+          endTime: start.add(const Duration(minutes: 60)),
+          blockType: ScheduledBlockType.shortBreak,
+        ),
+        TimeBlock(
+          id: 'work_2',
+          taskId: 'task_2',
+          startTime: start.add(const Duration(hours: 1)),
+          endTime: start.add(const Duration(hours: 1, minutes: 30)),
+        ),
+      ];
+
+      final result = ScheduleQualityAnalyzer().analyze(
+        tasks: const [],
+        scheduledBlocks: blocks,
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 2)),
+      );
+
+      expect(result.workloadBalance, 100);
+    });
   });
 }

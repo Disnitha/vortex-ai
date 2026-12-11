@@ -1,4 +1,3 @@
-
 import '../../../models/task.dart';
 import '../ai_scheduler/scheduling_coordinator.dart';
 import '../time_blocking/time_block.dart';
@@ -19,6 +18,23 @@ class ScheduleOptimizationResult {
 }
 
 class ScheduleOptimizer {
+  int _comparePriority(Task a, Task b) {
+    int rank(TaskPriority priority) {
+      return switch (priority) {
+        TaskPriority.urgent => 4,
+        TaskPriority.high => 3,
+        TaskPriority.medium => 2,
+        TaskPriority.low => 1,
+      };
+    }
+
+    final priorityComparison = rank(b.priority).compareTo(rank(a.priority));
+
+    if (priorityComparison != 0) return priorityComparison;
+
+    return a.id.compareTo(b.id);
+  }
+
   ScheduleOptimizer({
     SchedulingCoordinator? coordinator,
     ScheduleQualityAnalyzer? qualityAnalyzer,
@@ -97,9 +113,47 @@ class ScheduleOptimizer {
         return a.deadline!.compareTo(b.deadline!);
       });
 
+    // Candidate 5: least deadline slack first.
+    // This considers both deadline proximity and task duration.
+    final leastSlackTasks = [...eligibleTasks]
+      ..sort((a, b) {
+        if (a.deadline == null && b.deadline == null) {
+          return _comparePriority(a, b);
+        }
+        if (a.deadline == null) return 1;
+        if (b.deadline == null) return -1;
+
+        final aSlack =
+            a.deadline!.difference(availableStart).inMinutes -
+            a.estimatedMinutes;
+
+        final bSlack =
+            b.deadline!.difference(availableStart).inMinutes -
+            b.estimatedMinutes;
+
+        final slackComparison = aSlack.compareTo(bSlack);
+
+        if (slackComparison != 0) return slackComparison;
+
+        return _comparePriority(a, b);
+      });
+
+    // Add Candidate 4: earliest deadline first.
     candidates.add(
       _coordinator.generateSchedule(
         tasks: earliestDeadlineTasks,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+        existingBlocks: existingBlocks,
+        enableBreaks: enableBreaks,
+        preserveTaskOrder: true,
+      ),
+    );
+
+    // Add Candidate 5: least deadline slack first.
+    candidates.add(
+      _coordinator.generateSchedule(
+        tasks: leastSlackTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,

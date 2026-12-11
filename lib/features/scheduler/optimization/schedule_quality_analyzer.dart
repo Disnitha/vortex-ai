@@ -355,15 +355,36 @@ class ScheduleQualityAnalyzer {
 
         totalPairs++;
 
-        final higherPriorityTask = firstPriority > secondPriority
-            ? firstTask
-            : firstPriority < secondPriority
-            ? secondTask
-            : firstTask.deadline != null &&
-                  (secondTask.deadline == null ||
-                      firstTask.deadline!.isBefore(secondTask.deadline!))
-            ? firstTask
-            : secondTask;
+        final firstDeadlineIsUrgent =
+            firstTask.deadline != null &&
+            !firstTask.deadline!.isAfter(availableEnd);
+
+        final secondDeadlineIsUrgent =
+            secondTask.deadline != null &&
+            !secondTask.deadline!.isAfter(availableEnd);
+
+        final Task higherPriorityTask;
+
+        if (firstDeadlineIsUrgent &&
+            secondDeadlineIsUrgent &&
+            !firstTask.deadline!.isAtSameMomentAs(secondTask.deadline!)) {
+          higherPriorityTask =
+              firstTask.deadline!.isBefore(secondTask.deadline!)
+              ? firstTask
+              : secondTask;
+        } else if (firstDeadlineIsUrgent != secondDeadlineIsUrgent) {
+          higherPriorityTask = firstDeadlineIsUrgent ? firstTask : secondTask;
+        } else if (firstPriority != secondPriority) {
+          higherPriorityTask = firstPriority > secondPriority
+              ? firstTask
+              : secondTask;
+        } else if (firstTask.deadline != null &&
+            (secondTask.deadline == null ||
+                firstTask.deadline!.isBefore(secondTask.deadline!))) {
+          higherPriorityTask = firstTask;
+        } else {
+          higherPriorityTask = secondTask;
+        }
 
         final lowerPriorityTask = identical(higherPriorityTask, firstTask)
             ? secondTask
@@ -451,20 +472,19 @@ class ScheduleQualityAnalyzer {
 
     final taskById = {for (final task in tasks) task.id: task};
 
-    final sortedBlocks = scheduledBlocks.where((block) {
-      if (block.duration.inMinutes <= 0) {
-        return false;
-      }
-
-      return block.startTime.isBefore(availableEnd) &&
+    final relevantBlocks = scheduledBlocks.where((block) {
+      return block.duration.inMinutes > 0 &&
+          block.startTime.isBefore(availableEnd) &&
           block.endTime.isAfter(availableStart);
     }).toList()..sort((a, b) => a.startTime.compareTo(b.startTime));
 
+    final hasBreaks = relevantBlocks.any((block) => block.isBreak);
+
+    // Preserve the existing long-task sequence rule.
     var longTaskSequences = 0;
     Task? previousTask;
 
-    for (final block in sortedBlocks) {
-      // A break interrupts a sequence of consecutive long work sessions.
+    for (final block in relevantBlocks) {
       if (block.isBreak) {
         previousTask = null;
         continue;
@@ -486,9 +506,94 @@ class ScheduleQualityAnalyzer {
       previousTask = currentTask;
     }
 
-    return longTaskSequences == 0
-        ? 100
-        : (100 - (longTaskSequences * 20)).clamp(0, 100);
+    if (longTaskSequences > 0) {
+      return (100 - longTaskSequences * 20).clamp(0, 100);
+    }
+
+    final workBlocks = relevantBlocks.where((block) => !block.isBreak).toList();
+
+    if (workBlocks.isEmpty || hasBreaks) {
+      return 100;
+    }
+
+    // A task split into sessions should not be penalized.
+    final distinctTaskIds = workBlocks.map((block) => block.taskId).toSet();
+
+    if (distinctTaskIds.length < 2) {
+      return 100;
+    }
+
+    // Measure workload across four parts of the available day.
+    final availableMinutes = availableEnd.difference(availableStart).inMinutes;
+    const bucketCount = 4;
+    final workload = List<double>.filled(bucketCount, 0);
+
+    for (var i = 0; i < bucketCount; i++) {
+      final bucketStart = availableStart.add(
+        Duration(minutes: (availableMinutes * i / bucketCount).floor()),
+      );
+      final bucketEnd = availableStart.add(
+        Duration(minutes: (availableMinutes * (i + 1) / bucketCount).floor()),
+      );
+
+      final intervals = <(DateTime, DateTime)>[];
+
+      for (final block in workBlocks) {
+        final start = block.startTime.isAfter(bucketStart)
+            ? block.startTime
+            : bucketStart;
+        final end = block.endTime.isBefore(bucketEnd)
+            ? block.endTime
+            : bucketEnd;
+
+        if (end.isAfter(start)) {
+          intervals.add((start, end));
+        }
+      }
+
+      intervals.sort((a, b) => a.$1.compareTo(b.$1));
+
+      if (intervals.isEmpty) {
+        continue;
+      }
+
+      var occupiedStart = intervals.first.$1;
+      var occupiedEnd = intervals.first.$2;
+      var occupiedMinutes = 0;
+
+      for (final interval in intervals.skip(1)) {
+        if (!interval.$1.isAfter(occupiedEnd)) {
+          if (interval.$2.isAfter(occupiedEnd)) {
+            occupiedEnd = interval.$2;
+          }
+        } else {
+          occupiedMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+          occupiedStart = interval.$1;
+          occupiedEnd = interval.$2;
+        }
+      }
+
+      occupiedMinutes += occupiedEnd.difference(occupiedStart).inMinutes;
+      workload[i] = occupiedMinutes.toDouble();
+    }
+
+    final totalWorkload = workload.reduce((a, b) => a + b);
+
+    if (totalWorkload == 0) {
+      return 100;
+    }
+
+    final average = totalWorkload / bucketCount;
+
+    final averageDeviation =
+        workload
+            .map((minutes) => (minutes - average).abs())
+            .reduce((a, b) => a + b) /
+        bucketCount;
+
+    final imbalance = (averageDeviation / average) * 100;
+
+    return (100 - imbalance).round().clamp(0, 100);
   }
 
   int _calculateTimeUtilization(

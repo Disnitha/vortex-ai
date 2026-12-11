@@ -228,8 +228,8 @@ void main() {
       );
 
       expect(result.blocks, isNotEmpty);
-      expect(qualityAnalyzer.evaluatedScores, hasLength(4));
-      expect(qualityAnalyzer.evaluatedSchedules, hasLength(4));
+      expect(qualityAnalyzer.evaluatedScores, hasLength(5));
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(5));
 
       final highestScore = qualityAnalyzer.evaluatedScores.reduce(
         (a, b) => a > b ? a : b,
@@ -422,7 +422,7 @@ void main() {
         availableEnd: end,
       );
 
-      expect(qualityAnalyzer.evaluatedSchedules, hasLength(4));
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(5));
 
       final firstCandidate = qualityAnalyzer.evaluatedSchedules.first;
 
@@ -434,123 +434,158 @@ void main() {
       expect(selectedSchedule, firstCandidate);
     });
 
-test('schedules in-progress tasks and excludes inactive tasks', () {
-  final optimizer = ScheduleOptimizer();
+    test('schedules in-progress tasks and excludes inactive tasks', () {
+      final optimizer = ScheduleOptimizer();
 
-  final start = DateTime(2026, 11, 20, 9, 0);
-  final end = DateTime(2026, 11, 20, 13, 0);
+      final start = DateTime(2026, 11, 20, 9, 0);
+      final end = DateTime(2026, 11, 20, 13, 0);
 
-  final tasks = [
-    Task(
-      id: 'in_progress',
-      title: 'In Progress Task',
-      estimatedMinutes: 60,
-      status: TaskStatus.inProgress,
-      createdAt: start,
-    ),
-    Task(
-      id: 'completed',
-      title: 'Completed Task',
-      estimatedMinutes: 60,
-      status: TaskStatus.completed,
-      createdAt: start,
-    ),
-    Task(
-      id: 'missed',
-      title: 'Missed Task',
-      estimatedMinutes: 60,
-      status: TaskStatus.missed,
-      createdAt: start,
-    ),
-  ];
+      final tasks = [
+        Task(
+          id: 'in_progress',
+          title: 'In Progress Task',
+          estimatedMinutes: 60,
+          status: TaskStatus.inProgress,
+          createdAt: start,
+        ),
+        Task(
+          id: 'completed',
+          title: 'Completed Task',
+          estimatedMinutes: 60,
+          status: TaskStatus.completed,
+          createdAt: start,
+        ),
+        Task(
+          id: 'missed',
+          title: 'Missed Task',
+          estimatedMinutes: 60,
+          status: TaskStatus.missed,
+          createdAt: start,
+        ),
+      ];
 
-  final result = optimizer.optimize(
-    tasks: tasks,
-    availableStart: start,
-    availableEnd: end,
-  );
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+      );
 
-  expect(
-    result.blocks.any((block) => block.taskId == 'in_progress'),
-    isTrue,
-  );
-  expect(
-    result.blocks.any((block) => block.taskId == 'completed'),
-    isFalse,
-  );
-  expect(
-    result.blocks.any((block) => block.taskId == 'missed'),
-    isFalse,
-  );
-});
+      expect(
+        result.blocks.any((block) => block.taskId == 'in_progress'),
+        isTrue,
+      );
+      expect(
+        result.blocks.any((block) => block.taskId == 'completed'),
+        isFalse,
+      );
+      expect(result.blocks.any((block) => block.taskId == 'missed'), isFalse);
+    });
 
-test('does not modify the original task list during optimization', () {
-  final optimizer = ScheduleOptimizer();
+    test('does not modify the original task list during optimization', () {
+      final optimizer = ScheduleOptimizer();
 
-  final start = DateTime(2026, 11, 20, 9, 0);
+      final start = DateTime(2026, 11, 20, 9, 0);
 
-  final tasks = [
-    Task(
-      id: 'long',
-      title: 'Long Task',
-      estimatedMinutes: 120,
-      priority: TaskPriority.low,
-      createdAt: start,
-    ),
-    Task(
-      id: 'short',
-      title: 'Short Task',
-      estimatedMinutes: 30,
-      priority: TaskPriority.high,
-      createdAt: start,
-    ),
-    Task(
-      id: 'medium',
-      title: 'Medium Task',
-      estimatedMinutes: 60,
-      priority: TaskPriority.medium,
-      createdAt: start,
-    ),
-  ];
+      final tasks = [
+        Task(
+          id: 'long',
+          title: 'Long Task',
+          estimatedMinutes: 120,
+          priority: TaskPriority.low,
+          createdAt: start,
+        ),
+        Task(
+          id: 'short',
+          title: 'Short Task',
+          estimatedMinutes: 30,
+          priority: TaskPriority.high,
+          createdAt: start,
+        ),
+        Task(
+          id: 'medium',
+          title: 'Medium Task',
+          estimatedMinutes: 60,
+          priority: TaskPriority.medium,
+          createdAt: start,
+        ),
+      ];
 
-  final originalOrder = tasks.map((task) => task.id).toList();
+      final originalOrder = tasks.map((task) => task.id).toList();
 
-  optimizer.optimize(
-    tasks: tasks,
-    availableStart: start,
-    availableEnd: start.add(const Duration(hours: 6)),
-  );
+      optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 6)),
+      );
 
-  expect(
-    tasks.map((task) => task.id).toList(),
-    originalOrder,
-  );
-});
+      expect(tasks.map((task) => task.id).toList(), originalOrder);
+    });
 
-test('returns no generated blocks when tasks are empty and preserves existing blocks', () {
-  final optimizer = ScheduleOptimizer();
+    test('returns no generated blocks when tasks are empty and preserves existing blocks', () {
+      final optimizer = ScheduleOptimizer();
 
-  final start = DateTime(2026, 11, 20, 9, 0);
+      final start = DateTime(2026, 11, 20, 9, 0);
 
-  final protectedBlock = TimeBlock(
-    id: 'existing_event',
-    taskId: 'appointment',
-    startTime: start,
-    endTime: start.add(const Duration(minutes: 30)),
-  );
+      final protectedBlock = TimeBlock(
+        id: 'existing_event',
+        taskId: 'appointment',
+        startTime: start,
+        endTime: start.add(const Duration(minutes: 30)),
+      );
 
-  final result = optimizer.optimize(
-    tasks: [],
-    availableStart: start,
-    availableEnd: start.add(const Duration(hours: 3)),
-    existingBlocks: [protectedBlock],
-  );
+      final result = optimizer.optimize(
+        tasks: [],
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 3)),
+        existingBlocks: [protectedBlock],
+      );
 
-  expect(result.blocks, isEmpty);
-  expect(result.protectedBlocks, [protectedBlock]);
-  expect(result.allBlocks, [protectedBlock]);
-});
+      expect(result.blocks, isEmpty);
+      expect(result.protectedBlocks, [protectedBlock]);
+      expect(result.allBlocks, [protectedBlock]);
+    });
 
+    test('considers deadline slack and task duration together', () {
+      final qualityAnalyzer = _EqualQualityAnalyzer();
+      final optimizer = ScheduleOptimizer(qualityAnalyzer: qualityAnalyzer);
+
+      final start = DateTime(2026, 12, 11, 9);
+
+      final tasks = [
+        Task(
+          id: 'earlier_deadline',
+          title: 'Earlier deadline, shorter task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 30,
+          deadline: DateTime(2026, 12, 11, 11),
+          createdAt: start,
+        ),
+        Task(
+          id: 'less_slack',
+          title: 'Later deadline, longer task',
+          priority: TaskPriority.medium,
+          estimatedMinutes: 150,
+          deadline: DateTime(2026, 12, 11, 12),
+          createdAt: start,
+        ),
+      ];
+
+      optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: DateTime(2026, 12, 11, 16),
+      );
+
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(5));
+
+      final leastSlackCandidate = qualityAnalyzer.evaluatedSchedules.last;
+
+      expect(
+        leastSlackCandidate.first,
+        'less_slack',
+        reason: 'The longer task has less remaining deadline slack.',
+      );
+    });
   });
 }
 
