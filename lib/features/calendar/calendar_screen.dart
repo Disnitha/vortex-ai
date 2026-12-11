@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/services/schedule_repository.dart';
@@ -10,6 +12,7 @@ import '../scheduler/ai_scheduler/schedule_generation_service.dart';
 import '../scheduler/ai_scheduler/daily_plan_generation_service.dart';
 import '../scheduler/optimization/schedule_quality_analyzer.dart';
 import '../scheduler/time_blocking/time_block.dart';
+import 'automatic_schedule_regeneration_coordinator.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -18,26 +21,142 @@ class CalendarScreen extends StatefulWidget {
   State<CalendarScreen> createState() => _CalendarScreenState();
 }
 
+typedef _TaskScheduleState = ({
+  TaskStatus status,
+  TaskPriority priority,
+  int estimatedMinutes,
+  DateTime? deadline,
+  String title,
+  String category,
+});
+
 class _CalendarScreenState extends State<CalendarScreen> {
-  void _showMessage(String message) {
-    if (!mounted) {
-      return;
+  final ScheduleRepository _scheduleRepository = ScheduleRepository.instance;
+  final TaskRepository _taskRepository = TaskRepository.instance;
+  final ScheduleGenerationService _scheduleGenerationService =
+      ScheduleGenerationService();
+
+  Map<String, _TaskScheduleState> _lastTaskSnapshot = {};
+
+  late final AutomaticScheduleRegenerationCoordinator
+  _automaticRegenerationCoordinator;
+
+  DateTime _selectedDate = DateTime.now();
+  ScheduleQualityResult? _scheduleQuality;
+
+  Map<String, _TaskScheduleState> _captureTaskSnapshot() {
+    return {
+      for (final task in _taskRepository.tasks)
+        task.id: (
+          status: task.status,
+          priority: task.priority,
+          estimatedMinutes: task.estimatedMinutes,
+          deadline: task.deadline,
+          title: task.title,
+          category: task.category,
+        ),
+    };
+  }
+
+  void _onScheduleRepositoryChanged() {
+    if (mounted) {
+      setState(() {});
     }
+  }
+
+  void _onTaskRepositoryChanged() {
+    final previous = _lastTaskSnapshot;
+    final current = _captureTaskSnapshot();
+
+    final allTaskIds = {...previous.keys, ...current.keys};
+
+    final changedTaskIds = allTaskIds.where((id) {
+      return previous[id] != current[id];
+    }).toSet();
+
+    _lastTaskSnapshot = current;
+
+    if (mounted) {
+      setState(() {});
+    }
+
+    if (changedTaskIds.isNotEmpty) {
+      _queueAutomaticRegeneration(changedTaskIds);
+    }
+  }
+
+  void _queueAutomaticRegeneration(Set<String> taskIds) {
+    _automaticRegenerationCoordinator.queueTaskChanges(
+      taskIds: taskIds,
+      selectedDate: _selectedDate,
+    );
+  }
+
+  Future<void> _regenerateSelectedDayFor(
+    Set<String> taskIds,
+    DateTime selectedDate,
+  ) async {
+    final dayStart = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+    );
+    final dayEnd = dayStart.add(const Duration(days: 1));
+
+    final now = DateTime.now();
+
+    // Never modify schedules belonging to a past day.
+    if (!dayEnd.isAfter(now)) return;
+
+    final isToday =
+        selectedDate.year == now.year &&
+        selectedDate.month == now.month &&
+        selectedDate.day == now.day;
+
+    final availableStart = isToday
+        ? now.add(const Duration(minutes: 10))
+        : dayStart.add(const Duration(hours: 7));
+
+    final cleanupStart = isToday ? now : dayStart;
+
+    // Always remove obsolete future blocks, even if there is
+    // insufficient time remaining to generate a replacement schedule.
+    for (final taskId in taskIds) {
+      await _scheduleRepository.removeFutureScheduledTasksForTask(
+        taskId,
+        from: cleanupStart,
+        until: dayEnd,
+      );
+    }
+
+    if (!mounted || !availableStart.isBefore(dayEnd)) return;
+
+    final activeTasks = _taskRepository.tasks.where((task) {
+      return task.status == TaskStatus.pending ||
+          task.status == TaskStatus.inProgress;
+    }).toList();
+
+    final result = await _scheduleGenerationService.generateScheduleWithQuality(
+      tasks: activeTasks,
+      availableStart: availableStart,
+      availableEnd: dayEnd,
+      enableBreaks: true,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _scheduleQuality = result.quality;
+    });
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
-
-  final ScheduleRepository _scheduleRepository = ScheduleRepository.instance;
-
-  final TaskRepository _taskRepository = TaskRepository.instance;
-
-  final ScheduleGenerationService _scheduleGenerationService =
-      ScheduleGenerationService();
-
-  DateTime _selectedDate = DateTime.now();
-  ScheduleQualityResult? _scheduleQuality;
 
   Future<void> _planMyDay() async {
     final tasks = _taskRepository.tasks.where((task) {
@@ -157,19 +276,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
       },
     );
 
-    if (shouldClear != true) {
-      return;
-    }
+    if (shouldClear != true || !mounted) return;
 
-    await _scheduleRepository.removeScheduledTasksForDate(_selectedDate);
-
-    if (!mounted) {
-      return;
-    }
+    final dateToClear = _selectedDate;
 
     setState(() {
       _scheduleQuality = null;
     });
+
+    await _scheduleRepository.removeScheduledTasksForDate(dateToClear);
+
+    if (!mounted) return;
 
     _showMessage('Schedule cleared.');
   }
@@ -185,18 +302,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
       return;
     }
 
-    final dayStart = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      7,
-      0,
-    );
+    final selected = _selectedDate;
+
+    final dayStart = DateTime(selected.year, selected.month, selected.day, 7);
 
     final dayEnd = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
+      selected.year,
+      selected.month,
+      selected.day,
       23,
       59,
     );
@@ -209,13 +322,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
           enableBreaks: true,
         );
 
+    if (!mounted) return;
+
     final generatedBlocks = generationResult.blocks;
 
-    if (mounted) {
-      setState(() {
-        _scheduleQuality = generationResult.quality;
-      });
-    }
+    setState(() {
+      _scheduleQuality = generationResult.quality;
+    });
 
     if (generatedBlocks.isEmpty) {
       _showMessage('No available time slots found.');
@@ -229,23 +342,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void initState() {
     super.initState();
 
-    _scheduleRepository.addListener(_onRepositoryChanged);
-    _taskRepository.addListener(_onRepositoryChanged);
+    _automaticRegenerationCoordinator =
+        AutomaticScheduleRegenerationCoordinator(
+          regenerate: _regenerateSelectedDayFor,
+          isActive: () => mounted,
+          onError: (error, stackTrace) {
+            if (mounted) {
+              _showMessage('Could not update the schedule. Please try again.');
+            }
+          },
+        );
+
+    _lastTaskSnapshot = _captureTaskSnapshot();
+
+    _scheduleRepository.addListener(_onScheduleRepositoryChanged);
+    _taskRepository.addListener(_onTaskRepositoryChanged);
   }
 
   @override
   void dispose() {
-    _scheduleRepository.removeListener(_onRepositoryChanged);
-    _taskRepository.removeListener(_onRepositoryChanged);
+    _scheduleRepository.removeListener(_onScheduleRepositoryChanged);
+    _taskRepository.removeListener(_onTaskRepositoryChanged);
+    _automaticRegenerationCoordinator.dispose();
+
     super.dispose();
-  }
-
-  void _onRepositoryChanged() {
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {});
   }
 
   List<ScheduledTask> get _scheduledTasks {
@@ -494,9 +614,7 @@ class _ScheduleCard extends StatelessWidget {
 
   String _formatTime(DateTime time) {
     final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-
     final minute = time.minute.toString().padLeft(2, '0');
-
     final period = time.hour >= 12 ? 'PM' : 'AM';
 
     return '$hour:$minute $period';

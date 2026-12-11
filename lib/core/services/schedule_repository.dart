@@ -242,27 +242,31 @@ class ScheduleRepository extends ChangeNotifier {
   Future<void> removeFutureScheduledTasksForTask(
     String taskId, {
     DateTime? from,
+    DateTime? until,
   }) async {
     final cutoff = from ?? DateTime.now();
 
-    final matchingTasks = _scheduledTasks
-        .where(
-          (task) => task.taskId == taskId && task.startTime.isAfter(cutoff),
-        )
-        .toList();
+    final matchingTasks = _scheduledTasks.where((task) {
+      if (task.taskId != taskId || !task.startTime.isAfter(cutoff)) {
+        return false;
+      }
 
-    if (matchingTasks.isEmpty) {
-      return;
-    }
+      return until == null || task.startTime.isBefore(until);
+    }).toList();
+
+    if (matchingTasks.isEmpty) return;
 
     final ids = matchingTasks.map((task) => task.id).toList();
-
     final box = Hive.box(_boxName);
     await box.deleteAll(ids);
 
-    _scheduledTasks.removeWhere(
-      (task) => task.taskId == taskId && task.startTime.isAfter(cutoff),
-    );
+    _scheduledTasks.removeWhere((task) {
+      if (task.taskId != taskId || !task.startTime.isAfter(cutoff)) {
+        return false;
+      }
+
+      return until == null || task.startTime.isBefore(until);
+    });
 
     notifyListeners();
   }

@@ -180,7 +180,7 @@ class SchedulingCoordinator {
 
         final breakBlock = TimeBlock(
           id: 'break_${breakSlot.startTime.millisecondsSinceEpoch}',
-          taskId: '',
+          taskId: task.id,
           startTime: breakSlot.startTime,
           endTime: breakSlot.endTime,
           blockType: isLongBreak
@@ -402,7 +402,7 @@ class SchedulingCoordinator {
       projectedBlocks.add(
         TimeBlock(
           id: 'projected_break_${breakSlot.startTime.millisecondsSinceEpoch}',
-          taskId: '',
+          taskId: task.id,
           startTime: breakSlot.startTime,
           endTime: breakSlot.endTime,
           blockType: isLongBreak
