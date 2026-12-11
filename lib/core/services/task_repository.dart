@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../models/task.dart';
+import 'schedule_repository.dart';
 
 class TaskRepository extends ChangeNotifier {
   TaskRepository._();
@@ -107,7 +108,17 @@ class TaskRepository extends ChangeNotifier {
       return;
     }
 
-    final updatedTask = _tasks[index].copyWith(status: status);
+    final currentTask = _tasks[index];
+
+    if (currentTask.status == status) {
+      return;
+    }
+
+    // Remove future schedule blocks before changing the task status.
+    // Past and currently running blocks remain untouched.
+    await ScheduleRepository.instance.removeFutureScheduledTasksForTask(taskId);
+
+    final updatedTask = currentTask.copyWith(status: status);
 
     await _saveTask(updatedTask);
 
