@@ -165,6 +165,153 @@ void main() {
       }
     });
 
+    test('preserves all existing protected blocks unchanged', () {
+      final optimizer = ScheduleOptimizer();
+
+      final start = DateTime(2026, 12, 13, 9, 0);
+
+      final firstAppointment = TimeBlock(
+        id: 'appointment_1',
+        taskId: 'meeting_1',
+        startTime: start.add(const Duration(minutes: 30)),
+        endTime: start.add(const Duration(minutes: 60)),
+      );
+
+      final secondAppointment = TimeBlock(
+        id: 'appointment_2',
+        taskId: 'meeting_2',
+        startTime: start.add(const Duration(hours: 3)),
+        endTime: start.add(const Duration(hours: 3, minutes: 30)),
+      );
+
+      final existingBlocks = [firstAppointment, secondAppointment];
+
+      final result = optimizer.optimize(
+        tasks: [
+          Task(
+            id: 'physics',
+            title: 'Physics',
+            estimatedMinutes: 60,
+            createdAt: start,
+          ),
+          Task(
+            id: 'maths',
+            title: 'Maths',
+            estimatedMinutes: 60,
+            createdAt: start,
+          ),
+        ],
+        availableStart: start,
+        availableEnd: start.add(const Duration(hours: 5)),
+        existingBlocks: existingBlocks,
+      );
+
+      expect(result.protectedBlocks.map((block) => block.id).toList(), [
+        'appointment_1',
+        'appointment_2',
+      ]);
+
+      expect(result.allBlocks.map((block) => block.id).toList(), [
+        ...existingBlocks.map((block) => block.id),
+        ...result.blocks.map((block) => block.id),
+      ]);
+
+      for (final original in existingBlocks) {
+        final preserved = result.protectedBlocks.firstWhere(
+          (block) => block.id == original.id,
+        );
+
+        expect(preserved.taskId, original.taskId);
+        expect(preserved.startTime, original.startTime);
+        expect(preserved.endTime, original.endTime);
+        expect(preserved.isBreak, original.isBreak);
+      }
+
+      for (final generated in result.blocks) {
+        for (final protectedBlock in existingBlocks) {
+          expect(
+            generated.overlaps(protectedBlock),
+            isFalse,
+            reason: 'Generated blocks must not overlap protected blocks.',
+          );
+        }
+      }
+    });
+    test(
+      'produces the same schedule regardless of protected block input order',
+      () {
+        final optimizer = ScheduleOptimizer();
+
+        final start = DateTime(2026, 12, 13, 9, 0);
+        final end = DateTime(2026, 12, 13, 16, 0);
+
+        final tasks = [
+          Task(
+            id: 'physics',
+            title: 'Physics',
+            priority: TaskPriority.high,
+            estimatedMinutes: 60,
+            createdAt: start,
+          ),
+          Task(
+            id: 'maths',
+            title: 'Maths',
+            priority: TaskPriority.medium,
+            estimatedMinutes: 90,
+            createdAt: start,
+          ),
+          Task(
+            id: 'ict',
+            title: 'ICT',
+            priority: TaskPriority.low,
+            estimatedMinutes: 45,
+            createdAt: start,
+          ),
+        ];
+
+        final appointment1 = TimeBlock(
+          id: 'appointment_1',
+          taskId: 'meeting_1',
+          startTime: start.add(const Duration(minutes: 45)),
+          endTime: start.add(const Duration(minutes: 75)),
+        );
+
+        final appointment2 = TimeBlock(
+          id: 'appointment_2',
+          taskId: 'meeting_2',
+          startTime: start.add(const Duration(hours: 3)),
+          endTime: start.add(const Duration(hours: 3, minutes: 30)),
+        );
+
+        List<String> generateSchedule(List<TimeBlock> protectedBlocks) {
+          final result = optimizer.optimize(
+            tasks: tasks,
+            availableStart: start,
+            availableEnd: end,
+            existingBlocks: protectedBlocks,
+          );
+
+          final scheduledBlocks =
+              result.blocks.where((block) => !block.isBreak).toList()
+                ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+          return scheduledBlocks
+              .map(
+                (block) =>
+                    '${block.taskId}|${block.startTime}|${block.endTime}',
+              )
+              .toList();
+        }
+
+        final firstSchedule = generateSchedule([appointment1, appointment2]);
+
+        final secondSchedule = generateSchedule([appointment2, appointment1]);
+
+        expect(firstSchedule, isNotEmpty);
+        expect(secondSchedule, firstSchedule);
+      },
+    );
+
     test('schedules feasible tasks when another task misses its deadline', () {
       final optimizer = ScheduleOptimizer();
 
@@ -434,6 +581,61 @@ void main() {
       expect(selectedSchedule, firstCandidate);
     });
 
+    test('prefers the candidate with fewer internal gaps when quality scores are equal', () {
+      final qualityAnalyzer = _EqualQualityAnalyzer();
+      final optimizer = ScheduleOptimizer(qualityAnalyzer: qualityAnalyzer);
+
+      final start = DateTime(2026, 12, 12, 9, 0);
+      final end = DateTime(2026, 12, 12, 13, 0);
+
+      final tasks = [
+        Task(
+          id: 'a_short',
+          title: 'Short task',
+          estimatedMinutes: 30,
+          createdAt: start,
+        ),
+        Task(
+          id: 'z_long',
+          title: 'Long task',
+          estimatedMinutes: 40,
+          createdAt: start,
+        ),
+      ];
+
+      final protectedBlock = TimeBlock(
+        id: 'existing_event',
+        taskId: 'appointment',
+        startTime: DateTime(2026, 12, 12, 10, 0),
+        endTime: DateTime(2026, 12, 12, 11, 0),
+      );
+
+      final result = optimizer.optimize(
+        tasks: tasks,
+        availableStart: start,
+        availableEnd: end,
+        existingBlocks: [protectedBlock],
+      );
+
+      expect(qualityAnalyzer.evaluatedSchedules, hasLength(5));
+
+      final scheduledTasks =
+          result.blocks.where((block) => !block.isBreak).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(scheduledTasks, isNotEmpty);
+
+      expect(
+        scheduledTasks.first.taskId,
+        'z_long',
+        reason:
+            'When quality scores are equal, the optimizer should prefer '
+            'the schedule with fewer internal gaps.',
+      );
+
+      expect(result.protectedBlocks, contains(protectedBlock));
+    });
+
     test('schedules in-progress tasks and excludes inactive tasks', () {
       final optimizer = ScheduleOptimizer();
 
@@ -585,6 +787,58 @@ void main() {
         'less_slack',
         reason: 'The longer task has less remaining deadline slack.',
       );
+    });
+    test('produces deterministic task ordering regardless of input order', () {
+      final optimizer = ScheduleOptimizer();
+
+      final start = DateTime(2026, 12, 12, 9, 0);
+      final end = DateTime(2026, 12, 12, 15, 0);
+
+      final taskA = Task(
+        id: 'task_a',
+        title: 'Task A',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      final taskB = Task(
+        id: 'task_b',
+        title: 'Task B',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      final taskC = Task(
+        id: 'task_c',
+        title: 'Task C',
+        priority: TaskPriority.medium,
+        estimatedMinutes: 30,
+        createdAt: start,
+      );
+
+      List<String> getScheduledOrder(List<Task> tasks) {
+        final result = optimizer.optimize(
+          tasks: tasks,
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final scheduledBlocks =
+            result.blocks.where((block) => !block.isBreak).toList()
+              ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+        return scheduledBlocks.map((block) => block.taskId).toList();
+      }
+
+      final firstOrder = getScheduledOrder([taskA, taskB, taskC]);
+      final secondOrder = getScheduledOrder([taskC, taskA, taskB]);
+      final thirdOrder = getScheduledOrder([taskB, taskC, taskA]);
+
+      expect(firstOrder, ['task_a', 'task_b', 'task_c']);
+      expect(secondOrder, firstOrder);
+      expect(thirdOrder, firstOrder);
     });
   });
 }

@@ -95,6 +95,7 @@ void main() {
     required TaskStatus initialStatus,
     required TaskStatus expectedStatus,
     required Future<void> Function(String) transition,
+    required bool removesFutureBlocks,
   }) async {
     await addTestTask(taskId, status: initialStatus);
     await addTestSchedule(taskId);
@@ -111,27 +112,37 @@ void main() {
         .map((block) => block.id)
         .toSet();
 
-    expect(remainingIds, {
+    final expectedIds = <String>{
       '${taskId}_past',
       '${taskId}_ongoing',
       '${taskId}_other_future',
-    });
+    };
+
+    if (!removesFutureBlocks) {
+      expectedIds
+        ..add('${taskId}_future')
+        ..add('${taskId}_future_break');
+    }
+
+    expect(remainingIds, expectedIds);
 
     final box = Hive.box('scheduled_tasks');
 
-    expect(box.containsKey('${taskId}_future'), isFalse);
-    expect(box.containsKey('${taskId}_future_break'), isFalse);
+    expect(box.containsKey('${taskId}_future'), !removesFutureBlocks);
+    expect(box.containsKey('${taskId}_future_break'), !removesFutureBlocks);
     expect(box.containsKey('${taskId}_past'), isTrue);
     expect(box.containsKey('${taskId}_ongoing'), isTrue);
+    expect(box.containsKey('${taskId}_other_future'), isTrue);
   }
 
   group('TaskRepository status and schedule synchronization', () {
-    test('starting a task removes its future schedule blocks', () async {
+    test('starting a task preserves its future schedule blocks', () async {
       await expectTransition(
         taskId: 'start_test',
         initialStatus: TaskStatus.pending,
         expectedStatus: TaskStatus.inProgress,
         transition: taskRepository.startTask,
+        removesFutureBlocks: false,
       );
     });
 
@@ -141,6 +152,7 @@ void main() {
         initialStatus: TaskStatus.inProgress,
         expectedStatus: TaskStatus.completed,
         transition: taskRepository.completeTask,
+        removesFutureBlocks: true,
       );
     });
 
@@ -150,29 +162,35 @@ void main() {
         initialStatus: TaskStatus.pending,
         expectedStatus: TaskStatus.missed,
         transition: taskRepository.markTaskMissed,
+        removesFutureBlocks: true,
       );
     });
 
-    test('reopening a task removes its future schedule blocks', () async {
+    test('reopening a task preserves its future schedule blocks', () async {
       await expectTransition(
         taskId: 'reopen_test',
         initialStatus: TaskStatus.completed,
         expectedStatus: TaskStatus.pending,
         transition: taskRepository.reopenTask,
+        removesFutureBlocks: false,
       );
     });
 
-    test('generic status updates synchronize the schedule', () async {
-      await expectTransition(
-        taskId: 'generic_status_test',
-        initialStatus: TaskStatus.pending,
-        expectedStatus: TaskStatus.missed,
-        transition: (id) =>
-            taskRepository.updateTaskStatus(id, TaskStatus.missed),
-      );
-    });
+    test(
+      'generic missed status update removes future schedule blocks',
+      () async {
+        await expectTransition(
+          taskId: 'generic_status_test',
+          initialStatus: TaskStatus.pending,
+          expectedStatus: TaskStatus.missed,
+          transition: (id) =>
+              taskRepository.updateTaskStatus(id, TaskStatus.missed),
+          removesFutureBlocks: true,
+        );
+      },
+    );
 
-    test('unchanged status does not remove future schedule blocks', () async {
+    test('unchanged status preserves future schedule blocks', () async {
       const taskId = 'unchanged_status_test';
 
       await addTestTask(taskId);
@@ -186,6 +204,9 @@ void main() {
 
       expect(remainingIds, contains('${taskId}_future'));
       expect(remainingIds, contains('${taskId}_future_break'));
+      expect(remainingIds, contains('${taskId}_past'));
+      expect(remainingIds, contains('${taskId}_ongoing'));
+      expect(remainingIds, contains('${taskId}_other_future'));
     });
 
     test(

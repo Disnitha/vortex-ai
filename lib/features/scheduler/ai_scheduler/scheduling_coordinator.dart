@@ -219,13 +219,7 @@ class SchedulingCoordinator {
 
     Task? bestTask;
     var bestScore = -1;
-    Duration? bestDeadlineSlack;
     DateTime? bestProjectedEnd;
-
-    Duration? calculateDeadlineSlack(Task task, DateTime? projectedEnd) {
-      if (task.deadline == null || projectedEnd == null) return null;
-      return task.deadline!.difference(projectedEnd);
-    }
 
     for (final task in remainingTasks) {
       final projectedEnd = _projectTaskEndTime(
@@ -247,18 +241,21 @@ class SchedulingCoordinator {
         );
       }
 
-      final deadlineSlack = calculateDeadlineSlack(task, projectedEnd);
-
-      final betterScore = score > bestScore;
       final sameScore = score == bestScore;
+      final betterScore = score > bestScore;
 
-      final tighterDeadline =
-          sameScore &&
-          deadlineSlack != null &&
-          (bestDeadlineSlack == null ||
-              deadlineSlack.compareTo(bestDeadlineSlack) < 0);
+      final slackComparison = bestTask == null
+          ? 0
+          : _compareDeadlineSlack(
+              candidate: task,
+              candidateProjectedEnd: projectedEnd,
+              current: bestTask,
+              currentProjectedEnd: bestProjectedEnd,
+            );
 
-      final sameSlack = sameScore && deadlineSlack == bestDeadlineSlack;
+      final tighterDeadline = sameScore && slackComparison < 0;
+
+      final sameSlack = sameScore && slackComparison == 0;
 
       final earlierCompletion =
           sameSlack &&
@@ -271,16 +268,18 @@ class SchedulingCoordinator {
           earlierCompletion) {
         bestTask = task;
         bestScore = score;
-        bestDeadlineSlack = deadlineSlack;
         bestProjectedEnd = projectedEnd;
       }
     }
 
     if (bestTask == null) return null;
 
+    // Balance long work sessions without overriding priority or deadline slack.
     if (lastTaskDuration != null && lastTaskDuration >= 90) {
-      final equallyScoredShorterTasks = remainingTasks.where((task) {
-        if (task.estimatedMinutes >= lastTaskDuration) return false;
+      final shorterTasks = <Task>[];
+
+      for (final task in remainingTasks) {
+        if (task.estimatedMinutes >= lastTaskDuration) continue;
 
         final projectedEnd = _projectTaskEndTime(
           task: task,
@@ -292,25 +291,38 @@ class SchedulingCoordinator {
           completedSessions: completedSessions,
         );
 
+        // Never choose an infeasible task through workload balancing.
+        if (projectedEnd == null) continue;
+
         var score = task.priority.index;
 
-        if (task.deadline != null && projectedEnd != null) {
+        if (task.deadline != null) {
           score += _deadlineUrgencyBonus(
             deadline: task.deadline!,
             projectedEnd: projectedEnd,
           );
         }
 
-        final deadlineSlack = calculateDeadlineSlack(task, projectedEnd);
+        if (score != bestScore) continue;
 
-        return score == bestScore && deadlineSlack == bestDeadlineSlack;
-      }).toList();
+        final slackComparison = _compareDeadlineSlack(
+          candidate: task,
+          candidateProjectedEnd: projectedEnd,
+          current: bestTask,
+          currentProjectedEnd: bestProjectedEnd,
+        );
 
-      if (equallyScoredShorterTasks.isNotEmpty) {
-        equallyScoredShorterTasks.sort(
+        if (slackComparison == 0) {
+          shorterTasks.add(task);
+        }
+      }
+
+      if (shorterTasks.isNotEmpty) {
+        shorterTasks.sort(
           (a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes),
         );
-        return equallyScoredShorterTasks.first;
+
+        return shorterTasks.first;
       }
     }
 
@@ -440,6 +452,38 @@ class SchedulingCoordinator {
     }
 
     return null;
+  }
+
+  int _compareDeadlineSlack({
+    required Task candidate,
+    required DateTime? candidateProjectedEnd,
+    required Task current,
+    required DateTime? currentProjectedEnd,
+  }) {
+    final candidateDeadline = candidate.deadline;
+    final currentDeadline = current.deadline;
+
+    // A task without a deadline has no deadline urgency.
+    if (candidateDeadline == null && currentDeadline == null) {
+      return 0;
+    }
+    if (candidateDeadline != null && currentDeadline == null) {
+      return -1;
+    }
+    if (candidateDeadline == null && currentDeadline != null) {
+      return 1;
+    }
+
+    // Only compare slack when both tasks have feasible projections.
+    if (candidateProjectedEnd == null || currentProjectedEnd == null) {
+      return 0;
+    }
+
+    final candidateSlack = candidateDeadline!.difference(candidateProjectedEnd);
+    final currentSlack = currentDeadline!.difference(currentProjectedEnd);
+
+    // Negative means the candidate has less remaining slack.
+    return candidateSlack.compareTo(currentSlack);
   }
 
   int _deadlineUrgencyBonus({

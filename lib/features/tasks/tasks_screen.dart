@@ -7,7 +7,6 @@ import '../../core/theme/app_text_styles.dart';
 import '../../models/task.dart';
 import 'create_task_screen.dart';
 import 'task_details_screen.dart';
-import '../../core/services/schedule_repository.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -19,7 +18,6 @@ class TasksScreen extends StatefulWidget {
 class _TasksScreenState extends State<TasksScreen> {
   final TaskRepository _repository = TaskRepository.instance;
   final TextEditingController _searchController = TextEditingController();
-  final ScheduleRepository _scheduleRepository = ScheduleRepository.instance;
 
   String _searchQuery = '';
   String _selectedStatus = 'All';
@@ -124,7 +122,6 @@ class _TasksScreenState extends State<TasksScreen> {
 
     if (shouldDelete != true) return;
 
-    await _scheduleRepository.removeScheduledTasksForTask(task.id);
     await _repository.removeTask(task.id);
 
     if (!mounted) return;

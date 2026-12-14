@@ -7,6 +7,7 @@ import 'package:vortex_ai/core/services/schedule_repository.dart';
 import 'package:vortex_ai/features/scheduler/ai_scheduler/schedule_generation_service.dart';
 import 'package:vortex_ai/models/task.dart';
 import 'package:vortex_ai/models/scheduled_task.dart';
+import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
 
 void main() {
   late Directory testDirectory;
@@ -688,141 +689,201 @@ void main() {
       },
     );
     test(
-  'counts only the portion of an existing block inside the planning window',
-  () async {
-    final repository = ScheduleRepository.instance;
-    await repository.clearAll();
+      'counts only the portion of an existing block inside the planning window',
+      () async {
+        final repository = ScheduleRepository.instance;
+        await repository.clearAll();
 
-    final service = ScheduleGenerationService(
-      scheduleRepository: repository,
+        final service = ScheduleGenerationService(
+          scheduleRepository: repository,
+        );
+
+        final start = DateTime(2026, 12, 1, 9, 0);
+        final end = DateTime(2026, 12, 1, 12, 0);
+
+        final task = Task(
+          id: 'partial_window_schedule_task',
+          title: 'Physics Revision',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        await repository.addScheduledTask(
+          ScheduledTask(
+            id: 'partial_window_existing_block',
+            taskId: task.id,
+            startTime: start.subtract(const Duration(minutes: 30)),
+            endTime: start.add(const Duration(minutes: 30)),
+          ),
+        );
+
+        final result = await service.generateScheduleWithQuality(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final newWork = result.blocks
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
+
+        expect(newWork, hasLength(1));
+        expect(newWork.single.duration, const Duration(minutes: 30));
+        expect(newWork.single.startTime, DateTime(2026, 12, 1, 9, 30));
+        expect(newWork.single.endTime, DateTime(2026, 12, 1, 10, 0));
+      },
     );
 
-    final start = DateTime(2026, 12, 1, 9, 0);
-    final end = DateTime(2026, 12, 1, 12, 0);
+    test(
+      'does not count an existing block completely outside the planning window',
+      () async {
+        final repository = ScheduleRepository.instance;
+        await repository.clearAll();
 
-    final task = Task(
-      id: 'partial_window_schedule_task',
-      title: 'Physics Revision',
-      estimatedMinutes: 60,
-      createdAt: start,
+        final service = ScheduleGenerationService(
+          scheduleRepository: repository,
+        );
+
+        final start = DateTime(2026, 12, 2, 9, 0);
+        final end = DateTime(2026, 12, 2, 12, 0);
+
+        final task = Task(
+          id: 'outside_window_schedule_task',
+          title: 'ICT Revision',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        await repository.addScheduledTask(
+          ScheduledTask(
+            id: 'outside_window_existing_block',
+            taskId: task.id,
+            startTime: start.subtract(const Duration(hours: 1)),
+            endTime: start.subtract(const Duration(minutes: 30)),
+          ),
+        );
+
+        final result = await service.generateScheduleWithQuality(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final newWork = result.blocks
+            .where((block) => block.taskId == task.id && !block.isBreak)
+            .toList();
+
+        expect(newWork, hasLength(1));
+        expect(newWork.single.duration, const Duration(minutes: 60));
+        expect(newWork.single.startTime, start);
+        expect(newWork.single.endTime, start.add(const Duration(minutes: 60)));
+      },
     );
 
-    await repository.addScheduledTask(
-      ScheduledTask(
-        id: 'partial_window_existing_block',
-        taskId: task.id,
-        startTime: start.subtract(const Duration(minutes: 30)),
-        endTime: start.add(const Duration(minutes: 30)),
-      ),
+    test('counts only the portion of an existing block before the planning window ends', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.clearAll();
+
+      final service = ScheduleGenerationService(scheduleRepository: repository);
+
+      final start = DateTime(2026, 12, 3, 9, 0);
+      final end = DateTime(2026, 12, 3, 12, 0);
+
+      final task = Task(
+        id: 'end_boundary_schedule_task',
+        title: 'Mathematics Revision',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      await repository.addScheduledTask(
+        ScheduledTask(
+          id: 'end_boundary_existing_block',
+          taskId: task.id,
+          startTime: end.subtract(const Duration(minutes: 30)),
+          endTime: end.add(const Duration(minutes: 30)),
+        ),
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      final newWork = result.blocks
+          .where((block) => block.taskId == task.id && !block.isBreak)
+          .toList();
+
+      expect(newWork, hasLength(1));
+      expect(newWork.single.duration, const Duration(minutes: 30));
+      expect(newWork.single.startTime, start);
+      expect(newWork.single.endTime, start.add(const Duration(minutes: 30)));
+    });
+
+    test(
+      'preserves existing scheduled block details during generation',
+      () async {
+        final repository = ScheduleRepository.instance;
+        await repository.clearAll();
+
+        final service = ScheduleGenerationService(
+          scheduleRepository: repository,
+        );
+
+        final start = DateTime(2026, 12, 14, 9, 0);
+        final end = DateTime(2026, 12, 14, 14, 0);
+
+        final appointment = ScheduledTask(
+          id: 'protected_appointment',
+          taskId: 'external_meeting',
+          startTime: start.add(const Duration(hours: 1)),
+          endTime: start.add(const Duration(hours: 2)),
+          blockType: ScheduledBlockType.task,
+        );
+
+        await repository.addScheduledTask(appointment);
+
+        final task = Task(
+          id: 'new_generation_task',
+          title: 'Physics Revision',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        final result = await service.generateScheduleWithQuality(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final savedAppointment = repository.scheduledTasks.firstWhere(
+          (block) => block.id == appointment.id,
+        );
+
+        expect(savedAppointment.id, appointment.id);
+        expect(savedAppointment.taskId, appointment.taskId);
+        expect(savedAppointment.startTime, appointment.startTime);
+        expect(savedAppointment.endTime, appointment.endTime);
+        expect(savedAppointment.blockType, appointment.blockType);
+
+        expect(result.blocks, isNotEmpty);
+
+        for (final generated in result.blocks) {
+          expect(
+            generated.overlaps(
+              TimeBlock(
+                id: appointment.id,
+                taskId: appointment.taskId,
+                startTime: appointment.startTime,
+                endTime: appointment.endTime,
+                blockType: appointment.blockType,
+              ),
+            ),
+            isFalse,
+          );
+        }
+      },
     );
-
-    final result = await service.generateScheduleWithQuality(
-      tasks: [task],
-      availableStart: start,
-      availableEnd: end,
-    );
-
-    final newWork = result.blocks
-        .where((block) => block.taskId == task.id && !block.isBreak)
-        .toList();
-
-    expect(newWork, hasLength(1));
-    expect(newWork.single.duration, const Duration(minutes: 30));
-    expect(newWork.single.startTime, DateTime(2026, 12, 1, 9, 30));
-    expect(newWork.single.endTime, DateTime(2026, 12, 1, 10, 0));
-  },
-);
-
-test(
-  'does not count an existing block completely outside the planning window',
-  () async {
-    final repository = ScheduleRepository.instance;
-    await repository.clearAll();
-
-    final service = ScheduleGenerationService(
-      scheduleRepository: repository,
-    );
-
-    final start = DateTime(2026, 12, 2, 9, 0);
-    final end = DateTime(2026, 12, 2, 12, 0);
-
-    final task = Task(
-      id: 'outside_window_schedule_task',
-      title: 'ICT Revision',
-      estimatedMinutes: 60,
-      createdAt: start,
-    );
-
-    await repository.addScheduledTask(
-      ScheduledTask(
-        id: 'outside_window_existing_block',
-        taskId: task.id,
-        startTime: start.subtract(const Duration(hours: 1)),
-        endTime: start.subtract(const Duration(minutes: 30)),
-      ),
-    );
-
-    final result = await service.generateScheduleWithQuality(
-      tasks: [task],
-      availableStart: start,
-      availableEnd: end,
-    );
-
-    final newWork = result.blocks
-        .where((block) => block.taskId == task.id && !block.isBreak)
-        .toList();
-
-    expect(newWork, hasLength(1));
-    expect(newWork.single.duration, const Duration(minutes: 60));
-    expect(newWork.single.startTime, start);
-    expect(newWork.single.endTime, start.add(const Duration(minutes: 60)));
-  },
-);
-
-test(
-  'counts only the portion of an existing block before the planning window ends',
-  () async {
-    final repository = ScheduleRepository.instance;
-    await repository.clearAll();
-
-    final service = ScheduleGenerationService(
-      scheduleRepository: repository,
-    );
-
-    final start = DateTime(2026, 12, 3, 9, 0);
-    final end = DateTime(2026, 12, 3, 12, 0);
-
-    final task = Task(
-      id: 'end_boundary_schedule_task',
-      title: 'Mathematics Revision',
-      estimatedMinutes: 60,
-      createdAt: start,
-    );
-
-    await repository.addScheduledTask(
-      ScheduledTask(
-        id: 'end_boundary_existing_block',
-        taskId: task.id,
-        startTime: end.subtract(const Duration(minutes: 30)),
-        endTime: end.add(const Duration(minutes: 30)),
-      ),
-    );
-
-    final result = await service.generateScheduleWithQuality(
-      tasks: [task],
-      availableStart: start,
-      availableEnd: end,
-    );
-
-    final newWork = result.blocks
-        .where((block) => block.taskId == task.id && !block.isBreak)
-        .toList();
-
-    expect(newWork, hasLength(1));
-    expect(newWork.single.duration, const Duration(minutes: 30));
-    expect(newWork.single.startTime, start);
-    expect(newWork.single.endTime, start.add(const Duration(minutes: 30)));
-  },
-);
   });
 }

@@ -5,7 +5,6 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../models/task.dart';
 import '../../core/services/task_repository.dart';
-import '../../core/services/schedule_repository.dart';
 
 class CreateTaskScreen extends StatefulWidget {
   final Task? task;
@@ -100,11 +99,6 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
     final existingTask = widget.task;
 
     if (existingTask != null) {
-      final scheduleNeedsUpdate =
-          existingTask.priority != _priority ||
-          existingTask.estimatedMinutes != _estimatedMinutes ||
-          existingTask.deadline != _deadline;
-
       final updatedTask = existingTask.copyWith(
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim().isEmpty
@@ -119,12 +113,6 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
       );
 
       await TaskRepository.instance.updateTask(updatedTask);
-
-      if (scheduleNeedsUpdate) {
-        await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
-          existingTask.id,
-        );
-      }
     } else {
       final task = Task(
         id: DateTime.now().millisecondsSinceEpoch.toString(),

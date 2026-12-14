@@ -1648,5 +1648,41 @@ void main() {
       expect(workBlocks.first.taskId, tighterDeadlineTask.id);
       expect(workBlocks.first.endTime, DateTime(2026, 9, 23, 9, 0));
     });
+
+    test('prefers tighter deadline slack when urgency scores are equal', () {
+      final start = DateTime(2027, 1, 15, 8);
+      final end = DateTime(2027, 1, 15, 10);
+
+      final shorterTask = Task(
+        id: 'shorter-task',
+        title: 'Shorter task',
+        estimatedMinutes: 30,
+        priority: TaskPriority.medium,
+        deadline: DateTime(2027, 1, 15, 9, 15),
+        createdAt: start,
+      );
+
+      final tighterSlackTask = Task(
+        id: 'tighter-slack-task',
+        title: 'Tighter slack task',
+        estimatedMinutes: 60,
+        priority: TaskPriority.medium,
+        deadline: DateTime(2027, 1, 15, 9, 30),
+        createdAt: start,
+      );
+
+      final result = SchedulingCoordinator().generateSchedule(
+        tasks: [shorterTask, tighterSlackTask],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: false,
+      );
+
+      final workBlocks = result.where((block) => !block.isBreak).toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+      expect(workBlocks, isNotEmpty);
+      expect(workBlocks.first.taskId, tighterSlackTask.id);
+    });
   });
 }

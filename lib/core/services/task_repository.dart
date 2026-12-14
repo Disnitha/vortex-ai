@@ -18,9 +18,7 @@ class TaskRepository extends ChangeNotifier {
   List<Task> get tasks => List.unmodifiable(_tasks);
 
   Future<void> init() async {
-    if (_initialized) {
-      return;
-    }
+    if (_initialized) return;
 
     final box = await Hive.openBox(_boxName);
 
@@ -33,7 +31,6 @@ class TaskRepository extends ChangeNotifier {
     );
 
     _initialized = true;
-
     notifyListeners();
   }
 
@@ -56,18 +53,17 @@ class TaskRepository extends ChangeNotifier {
   Future<void> updateTask(Task updatedTask) async {
     final index = _tasks.indexWhere((task) => task.id == updatedTask.id);
 
-    if (index == -1) {
-      return;
-    }
+    if (index == -1) return;
 
     await _saveTask(updatedTask);
 
     _tasks[index] = updatedTask;
-
     notifyListeners();
   }
 
   Future<void> removeTask(String taskId) async {
+    await ScheduleRepository.instance.removeScheduledTasksForTask(taskId);
+
     final box = Hive.box(_boxName);
 
     await box.delete(taskId);
@@ -99,39 +95,34 @@ class TaskRepository extends ChangeNotifier {
     await _updateTaskStatus(taskId, status);
   }
 
-  // Shared status update implementation.
-
   Future<void> _updateTaskStatus(String taskId, TaskStatus status) async {
     final index = _tasks.indexWhere((task) => task.id == taskId);
 
-    if (index == -1) {
-      return;
-    }
+    if (index == -1) return;
 
     final currentTask = _tasks[index];
 
-    if (currentTask.status == status) {
-      return;
-    }
+    if (currentTask.status == status) return;
 
-    // Remove future schedule blocks before changing the task status.
-    // Past and currently running blocks remain untouched.
-    await ScheduleRepository.instance.removeFutureScheduledTasksForTask(taskId);
+    final shouldRemoveFutureBlocks =
+        status == TaskStatus.completed || status == TaskStatus.missed;
+
+    if (shouldRemoveFutureBlocks) {
+      await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
+        taskId,
+      );
+    }
 
     final updatedTask = currentTask.copyWith(status: status);
 
     await _saveTask(updatedTask);
 
     _tasks[index] = updatedTask;
-
     notifyListeners();
   }
 
-  // Save task to Hive.
-
   Future<void> _saveTask(Task task) async {
     final box = Hive.box(_boxName);
-
     await box.put(task.id, task.toMap());
   }
 }

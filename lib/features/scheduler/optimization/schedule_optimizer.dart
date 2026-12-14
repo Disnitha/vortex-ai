@@ -17,6 +17,50 @@ class ScheduleOptimizationResult {
   List<TimeBlock> get allBlocks => [...protectedBlocks, ...blocks];
 }
 
+int _calculateInternalGapMinutes({
+  required List<TimeBlock> blocks,
+  required DateTime availableStart,
+  required DateTime availableEnd,
+}) {
+  final occupiedBlocks =
+      blocks
+          .where((block) {
+            return block.endTime.isAfter(availableStart) &&
+                block.startTime.isBefore(availableEnd) &&
+                block.endTime.isAfter(block.startTime);
+          })
+          .map((block) {
+            final start = block.startTime.isBefore(availableStart)
+                ? availableStart
+                : block.startTime;
+
+            final end = block.endTime.isAfter(availableEnd)
+                ? availableEnd
+                : block.endTime;
+
+            return (start: start, end: end);
+          })
+          .toList()
+        ..sort((a, b) => a.start.compareTo(b.start));
+
+  if (occupiedBlocks.length < 2) return 0;
+
+  var totalGapMinutes = 0;
+  var furthestEnd = occupiedBlocks.first.end;
+
+  for (final block in occupiedBlocks.skip(1)) {
+    if (block.start.isAfter(furthestEnd)) {
+      totalGapMinutes += block.start.difference(furthestEnd).inMinutes;
+    }
+
+    if (block.end.isAfter(furthestEnd)) {
+      furthestEnd = block.end;
+    }
+  }
+
+  return totalGapMinutes;
+}
+
 class ScheduleOptimizer {
   int _comparePriority(Task a, Task b) {
     int rank(TaskPriority priority) {
@@ -60,12 +104,14 @@ class ScheduleOptimizer {
         )
         .toList();
 
+    final priorityOrderedTasks = [...eligibleTasks]..sort(_comparePriority);
+
     final candidates = <List<TimeBlock>>[];
 
     // Candidate 1: normal AI priority schedule.
     candidates.add(
       _coordinator.generateSchedule(
-        tasks: eligibleTasks,
+        tasks: priorityOrderedTasks,
         availableStart: availableStart,
         availableEnd: availableEnd,
         existingBlocks: existingBlocks,
@@ -75,7 +121,15 @@ class ScheduleOptimizer {
 
     // Candidate 2: shortest tasks first.
     final shortestFirstTasks = [...eligibleTasks]
-      ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
+      ..sort((a, b) {
+        final durationComparison = a.estimatedMinutes.compareTo(
+          b.estimatedMinutes,
+        );
+
+        if (durationComparison != 0) return durationComparison;
+
+        return _comparePriority(a, b);
+      });
 
     candidates.add(
       _coordinator.generateSchedule(
@@ -90,7 +144,15 @@ class ScheduleOptimizer {
 
     // Candidate 3: longest tasks first.
     final longestFirstTasks = [...eligibleTasks]
-      ..sort((a, b) => b.estimatedMinutes.compareTo(a.estimatedMinutes));
+      ..sort((a, b) {
+        final durationComparison = b.estimatedMinutes.compareTo(
+          a.estimatedMinutes,
+        );
+
+        if (durationComparison != 0) return durationComparison;
+
+        return _comparePriority(a, b);
+      });
 
     candidates.add(
       _coordinator.generateSchedule(
@@ -106,11 +168,18 @@ class ScheduleOptimizer {
     // Candidate 4: earliest deadline first.
     final earliestDeadlineTasks = [...eligibleTasks]
       ..sort((a, b) {
-        if (a.deadline == null && b.deadline == null) return 0;
+        if (a.deadline == null && b.deadline == null) {
+          return _comparePriority(a, b);
+        }
+
         if (a.deadline == null) return 1;
         if (b.deadline == null) return -1;
 
-        return a.deadline!.compareTo(b.deadline!);
+        final deadlineComparison = a.deadline!.compareTo(b.deadline!);
+
+        if (deadlineComparison != 0) return deadlineComparison;
+
+        return _comparePriority(a, b);
       });
 
     // Candidate 5: least deadline slack first.
@@ -164,6 +233,7 @@ class ScheduleOptimizer {
 
     List<TimeBlock>? bestBlocks;
     ScheduleQualityResult? bestQuality;
+    int? bestGapMinutes;
 
     for (final candidate in candidates) {
       final quality = _qualityAnalyzer.analyze(
@@ -173,10 +243,28 @@ class ScheduleOptimizer {
         availableEnd: availableEnd,
       );
 
-      if (bestQuality == null ||
-          quality.overallScore > bestQuality.overallScore) {
+      final gapMinutes = _calculateInternalGapMinutes(
+        blocks: candidate,
+        availableStart: availableStart,
+        availableEnd: availableEnd,
+      );
+
+      final betterQuality =
+          bestQuality == null ||
+          quality.overallScore > bestQuality.overallScore;
+
+      final equalQuality =
+          bestQuality != null &&
+          quality.overallScore == bestQuality.overallScore;
+
+      final moreCompact =
+          equalQuality &&
+          (bestGapMinutes == null || gapMinutes < bestGapMinutes);
+
+      if (betterQuality || moreCompact) {
         bestBlocks = candidate;
         bestQuality = quality;
+        bestGapMinutes = gapMinutes;
       }
     }
 
