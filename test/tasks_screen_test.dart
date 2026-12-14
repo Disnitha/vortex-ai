@@ -52,38 +52,28 @@ void main() {
   }
 
   Future<void> runRepositoryOperation(
-  WidgetTester tester,
-  Future<void> Function() operation,
-) async {
-  await tester.runAsync(operation);
-}
+    WidgetTester tester,
+    Future<void> Function() operation,
+  ) async {
+    await tester.runAsync(operation);
+  }
 
   Future<void> clearRepository(WidgetTester tester) async {
-    final tasks = repository.tasks.toList();
-
-
-
-    for (final task in tasks) {
-
-
+    for (final task in repository.tasks.toList()) {
       await runRepositoryOperation(
         tester,
         () => repository.removeTask(task.id),
       );
-
-
     }
-
-
   }
 
   Future<void> waitForAsyncOperation(WidgetTester tester) async {
-  await tester.runAsync(() async {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-  });
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
 
-  await tester.pumpAndSettle();
-}
+    await tester.pumpAndSettle();
+  }
 
   Future<void> pumpTasksScreen(WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: TasksScreen()));
@@ -242,6 +232,7 @@ void main() {
       tester,
     ) async {
       await clearRepository(tester);
+
       await pumpTasksScreen(tester);
 
       await tester.tap(find.byType(FloatingActionButton));
@@ -257,12 +248,15 @@ void main() {
       final createButton = find.widgetWithText(ElevatedButton, 'Create Task');
 
       await tester.ensureVisible(createButton);
+
       await tester.tap(createButton);
+
       await tester.pump();
 
       await waitForAsyncOperation(tester);
 
       expect(repository.tasks, hasLength(1));
+
       expect(repository.tasks.first.title, 'ICT Assignment');
       expect(
         repository.tasks.first.description,
@@ -270,18 +264,14 @@ void main() {
       );
       expect(find.text('ICT Assignment'), findsOneWidget);
 
-      final createdTaskId = repository.tasks.first.id;
-
-      await runRepositoryOperation(
-        tester,
-        () => repository.removeTask(createdTaskId),
-      );
-
-      expect(repository.tasks, isEmpty);
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
+      });
     });
 
     testWidgets('does not create a task with an empty title', (tester) async {
       await clearRepository(tester);
+
       await pumpTasksScreen(tester);
 
       await tester.tap(find.byType(FloatingActionButton));
@@ -290,11 +280,15 @@ void main() {
       final createButton = find.widgetWithText(ElevatedButton, 'Create Task');
 
       await tester.ensureVisible(createButton);
+
       await tester.tap(createButton);
+
       await tester.pump();
+
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Please enter a task title.'), findsOneWidget);
+
       expect(repository.tasks, isEmpty);
     });
 
@@ -363,6 +357,10 @@ void main() {
       expect(repository.tasks.first.title, 'Physics Practice');
 
       final editedTaskId = repository.tasks.first.id;
+
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
+      });
 
       await runRepositoryOperation(
         tester,
@@ -451,12 +449,9 @@ void main() {
       expect(find.text('Physics Revision'), findsNothing);
       expect(find.text('No tasks yet.'), findsOneWidget);
       expect(find.text('Task "Physics Revision" deleted.'), findsOneWidget);
-      await runRepositoryOperation(tester, () async {
-        final box = Hive.box('tasks');
 
-        await box.put('__delete_probe__', {'value': 'ok'});
-
-        await box.delete('__delete_probe__');
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
       });
     });
 
@@ -1006,23 +1001,18 @@ void main() {
       expect(repository.tasks.first.status, TaskStatus.completed);
       expect(find.text('Completed'), findsOneWidget);
 
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
+      });
 
-
-await runRepositoryOperation(
-  tester,
-  () => repository.removeTask('card_change_1'),
-);
-
-
+      await runRepositoryOperation(
+        tester,
+        () => repository.removeTask('card_change_1'),
+      );
     });
 
     testWidgets('updates status from task details screen', (tester) async {
-
-
-
       await clearRepository(tester);
-
-
 
       final testTask = createTestTask(
         id: 'details_status_test_1',
@@ -1030,20 +1020,12 @@ await runRepositoryOperation(
         status: TaskStatus.pending,
       );
 
-
-
       await runRepositoryOperation(tester, () => repository.addTask(testTask));
-
-
 
       await pumpTasksScreen(tester);
 
-
-
       await tester.tap(find.text('Mathematics Practice'));
       await tester.pumpAndSettle();
-
-
 
       final statusDropdown = find.byKey(
         const ValueKey('task_details_status_dropdown'),
@@ -1054,16 +1036,10 @@ await runRepositoryOperation(
       await tester.tap(statusDropdown);
       await tester.pumpAndSettle();
 
-
-
       await tester.tap(find.text('Missed').last);
       await tester.pumpAndSettle();
 
-
-
       await waitForAsyncOperation(tester);
-
-
 
       final updatedTask = repository.tasks.firstWhere(
         (task) => task.id == 'details_status_test_1',
@@ -1072,12 +1048,14 @@ await runRepositoryOperation(
       expect(updatedTask.status, TaskStatus.missed);
       expect(find.text('Missed'), findsOneWidget);
 
-
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
+      });
 
       await runRepositoryOperation(
-  tester,
-  () => repository.removeTask('details_status_test_1'),
-);
+        tester,
+        () => repository.removeTask('details_status_test_1'),
+      );
     });
 
     testWidgets('updates task list when status changes while filtered', (
@@ -1126,10 +1104,14 @@ await runRepositoryOperation(
       expect(find.text('Pending Assignment'), findsNothing);
       expect(find.text('No matching tasks.'), findsOneWidget);
 
+      await tester.runAsync(() async {
+        await Hive.box('tasks').flush();
+      });
+
       await runRepositoryOperation(
-  tester,
-  () => repository.removeTask('filter_status_test_1'),
-);
+        tester,
+        () => repository.removeTask('filter_status_test_1'),
+      );
     });
 
     testWidgets('persists status changes in Hive', (tester) async {
