@@ -53,9 +53,17 @@ class NotificationSettingsRepository implements NotificationSettingsStore {
     }
 
     await _box!.put(_settingsKey, settings.toMap());
+
+    await _onSettingsChanged?.call();
   }
 
   Future<void> resetSettings() async {
     await saveSettings(const NotificationReminderSettings());
+  }
+
+  Future<void> Function()? _onSettingsChanged;
+
+  void setOnSettingsChanged(Future<void> Function()? callback) {
+    _onSettingsChanged = callback;
   }
 }

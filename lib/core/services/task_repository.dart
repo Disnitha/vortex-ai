@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../models/task.dart';
 import 'schedule_repository.dart';
+import 'deadline_reminder_scheduler.dart';
 
 class TaskRepository extends ChangeNotifier {
   TaskRepository._();
@@ -16,6 +17,42 @@ class TaskRepository extends ChangeNotifier {
   bool _initialized = false;
 
   List<Task> get tasks => List.unmodifiable(_tasks);
+
+  DeadlineReminderScheduler? _deadlineReminderScheduler;
+
+  void configureDeadlineReminderScheduler(DeadlineReminderScheduler scheduler) {
+    _deadlineReminderScheduler = scheduler;
+  }
+
+  Future<void> _syncDeadlineReminder(Task task) async {
+    final scheduler = _deadlineReminderScheduler;
+
+    if (scheduler == null) return;
+
+    try {
+      await scheduler.syncTask(task);
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Could not synchronize deadline reminder for '
+        '${task.id}: $error\n$stackTrace',
+      );
+    }
+  }
+
+  Future<void> _cancelDeadlineReminder(String taskId) async {
+    final scheduler = _deadlineReminderScheduler;
+
+    if (scheduler == null) return;
+
+    try {
+      await scheduler.cancelTask(taskId);
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Could not cancel deadline reminder for '
+        '$taskId: $error\n$stackTrace',
+      );
+    }
+  }
 
   Future<void> init() async {
     if (_initialized) return;
@@ -47,6 +84,8 @@ class TaskRepository extends ChangeNotifier {
       _tasks[index] = task;
     }
 
+    await _syncDeadlineReminder(task);
+
     notifyListeners();
   }
 
@@ -58,6 +97,7 @@ class TaskRepository extends ChangeNotifier {
     await _saveTask(updatedTask);
 
     _tasks[index] = updatedTask;
+    await _syncDeadlineReminder(updatedTask);
     notifyListeners();
   }
 
@@ -65,12 +105,16 @@ class TaskRepository extends ChangeNotifier {
     await ScheduleRepository.instance.removeScheduledTasksForTask(taskId);
 
     final box = Hive.box(_boxName);
-
     await box.delete(taskId);
 
+    // Remove the task from the in-memory repository.
     _tasks.removeWhere((task) => task.id == taskId);
 
-    notifyListeners();
+    try {
+      await _cancelDeadlineReminder(taskId);
+    } finally {
+      notifyListeners();
+    }
   }
 
   // Public task status operations.
@@ -112,12 +156,11 @@ class TaskRepository extends ChangeNotifier {
         taskId,
       );
     }
-
     final updatedTask = currentTask.copyWith(status: status);
 
     await _saveTask(updatedTask);
-
     _tasks[index] = updatedTask;
+    await _syncDeadlineReminder(updatedTask);
     notifyListeners();
   }
 
