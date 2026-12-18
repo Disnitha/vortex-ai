@@ -1,12 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'core/services/interval_settings_repository.dart';
+import 'core/services/notification_service.dart';
+import 'core/services/notification_settings_repository.dart';
+import 'core/services/schedule_repository.dart';
+import 'core/services/task_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'features/navigation/main_navigation.dart';
-
-import 'core/services/task_repository.dart';
-import 'core/services/schedule_repository.dart';
-import 'core/services/interval_settings_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +18,12 @@ Future<void> main() async {
   await TaskRepository.instance.init();
   await ScheduleRepository.instance.init();
   await IntervalSettingsRepository.instance.init();
+  await NotificationSettingsRepository.instance.init();
+
+  // The local notification plugin is not initialized on web.
+  if (!kIsWeb) {
+    await NotificationService.instance.initialize();
+  }
 
   runApp(const VortexAI());
 }
