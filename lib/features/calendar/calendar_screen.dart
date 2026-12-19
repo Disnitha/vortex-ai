@@ -13,6 +13,7 @@ import '../scheduler/ai_scheduler/daily_plan_generation_service.dart';
 import '../scheduler/optimization/schedule_quality_analyzer.dart';
 import '../scheduler/time_blocking/time_block.dart';
 import 'automatic_schedule_regeneration_coordinator.dart';
+import 'google_calendar_section.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -402,68 +403,89 @@ class _CalendarScreenState extends State<CalendarScreen> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _DateSelector(
-                selectedDate: _selectedDate,
-                onDateSelected: _selectDate,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const Text(
-                'Schedule',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: _clearSchedule,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('Clear'),
+                    _DateSelector(
+                      selectedDate: _selectedDate,
+                      onDateSelected: _selectDate,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    OutlinedButton.icon(
-                      onPressed: _planMyDay,
-                      icon: const Icon(Icons.auto_awesome, size: 18),
-                      label: const Text('Plan My Day'),
+                    const SizedBox(height: AppSpacing.md),
+                    GoogleCalendarSection(selectedDate: _selectedDate),
+                    const SizedBox(height: AppSpacing.lg),
+                    const Text(
+                      'Schedule',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    FilledButton.icon(
-                      onPressed: _generateSchedule,
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: const Text('Generate'),
+                    const SizedBox(height: AppSpacing.sm),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _clearSchedule,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Clear'),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          OutlinedButton.icon(
+                            onPressed: _planMyDay,
+                            icon: const Icon(Icons.auto_awesome, size: 18),
+                            label: const Text('Plan My Day'),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          FilledButton.icon(
+                            onPressed: _generateSchedule,
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Generate'),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_scheduleQuality != null) ...[
+                      _ScheduleQualityCard(quality: _scheduleQuality!),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              if (_scheduleQuality != null) ...[
-                _ScheduleQualityCard(quality: _scheduleQuality!),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              Expanded(
-                child: scheduledTasks.isEmpty
-                    ? const _EmptySchedule()
-                    : ListView.separated(
-                        itemCount: scheduledTasks.length,
-                        separatorBuilder: (_, _) {
-                          return const SizedBox(height: AppSpacing.sm);
-                        },
-                        itemBuilder: (context, index) {
-                          final scheduledTask = scheduledTasks[index];
+              if (scheduledTasks.isEmpty)
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: 180, child: _EmptySchedule()),
+                )
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final scheduledTask = scheduledTasks[index];
 
-                          return _ScheduleCard(
-                            scheduledTask: scheduledTask,
-                            task: scheduledTask.isBreak
-                                ? null
-                                : _findTask(scheduledTask.taskId),
-                          );
-                        },
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == scheduledTasks.length - 1
+                            ? 0
+                            : AppSpacing.sm,
                       ),
-              ),
+                      child: _ScheduleCard(
+                        scheduledTask: scheduledTask,
+                        task: scheduledTask.isBreak
+                            ? null
+                            : _findTask(scheduledTask.taskId),
+                      ),
+                    );
+                  }, childCount: scheduledTasks.length),
+                ),
             ],
           ),
         ),
