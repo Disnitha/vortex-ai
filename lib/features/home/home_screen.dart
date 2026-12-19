@@ -7,7 +7,6 @@ import '../../core/theme/app_text_styles.dart';
 import '../../models/task.dart';
 import '../tasks/create_task_screen.dart';
 import '../tasks/task_details_screen.dart';
-import '../settings/interval_settings_screen.dart';
 import '../scheduler/ai_scheduler/ai_scheduler.dart';
 
 enum _TaskFilter { all, active, completed, missed }
@@ -302,20 +301,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Vortex AI', style: AppTextStyles.title),
-        actions: [
-          IconButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const IntervalSettingsScreen(),
-                ),
-              );
-            },
-            tooltip: 'Interval Settings',
-            icon: const Icon(Icons.settings_rounded),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
