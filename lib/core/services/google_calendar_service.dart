@@ -7,6 +7,7 @@ import 'package:googleapis/calendar/v3.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../models/google_calendar_event.dart';
+import 'google_calendar_cache.dart';
 
 class GoogleCalendarService extends ChangeNotifier {
   GoogleCalendarService._();
@@ -22,8 +23,10 @@ class GoogleCalendarService extends ChangeNotifier {
 
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
 
-  Box<Map>? _eventsBox;
+  GoogleCalendarCache? _calendarCache;
   StreamSubscription<GoogleSignInAuthenticationEvent>? _authSubscription;
+  Completer<void>? _initializationCompleter;
+  Future<void> _syncQueue = Future<void>.value();
 
   GoogleSignInAccount? _currentUser;
   List<GoogleCalendarEvent> _events = [];
@@ -54,28 +57,26 @@ class GoogleCalendarService extends ChangeNotifier {
       ..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  Future<void> _restoreExistingAuthorization(GoogleSignInAccount user) async {
-    try {
-      final authorization = await user.authorizationClient
-          .authorizationForScopes(_scopes);
-
-      if (_currentUser?.id != user.id) return;
-
-      _hasCalendarAccess = authorization != null;
-      notifyListeners();
-    } catch (_) {
-      // Keep the account signed in; authorization can be requested again.
-    }
-  }
-
   Future<void> initialize() async {
-    if (_initialized || _initializing) return;
+    if (_initialized) return;
+
+    // If initialization is already running, wait for that same operation.
+    final existingInitialization = _initializationCompleter;
+
+    if (existingInitialization != null) {
+      await existingInitialization.future;
+      return;
+    }
+
+    final completer = Completer<void>();
+    _initializationCompleter = completer;
 
     _initializing = true;
     notifyListeners();
 
     try {
-      _eventsBox = await Hive.openBox<Map>(_eventsBoxName);
+      final eventsBox = await Hive.openBox<Map>(_eventsBoxName);
+      _calendarCache = GoogleCalendarCache(eventsBox);
       _loadCachedEvents();
 
       await _googleSignIn.initialize(
@@ -95,12 +96,18 @@ class GoogleCalendarService extends ChangeNotifier {
 
       _initialized = true;
 
-      // Restore a previously signed-in account when the platform allows it.
+      // Restore a previously signed-in account when supported.
       unawaited(_googleSignIn.attemptLightweightAuthentication());
     } catch (error) {
       _errorMessage = error.toString();
     } finally {
       _initializing = false;
+
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+
+      _initializationCompleter = null;
       notifyListeners();
     }
   }
@@ -120,20 +127,34 @@ class GoogleCalendarService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _loadCachedEvents() {
-    final box = _eventsBox;
-    if (box == null) return;
+  Future<void> _restoreExistingAuthorization(GoogleSignInAccount user) async {
+    try {
+      final authorization = await user.authorizationClient
+          .authorizationForScopes(_scopes);
 
-    _events = box.values.map(GoogleCalendarEvent.fromMap).toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
+      if (_currentUser?.id != user.id) return;
+
+      _hasCalendarAccess = authorization != null;
+      notifyListeners();
+    } catch (_) {
+      // Keep the account signed in. Authorization can be requested again.
+    }
+  }
+
+  void _loadCachedEvents() {
+    final cache = _calendarCache;
+    if (cache == null) return;
+
+    final snapshot = cache.load();
+
+    _events = snapshot.events;
+    _lastSyncAt = snapshot.lastSyncAt;
   }
 
   Future<void> connectAndSync() async {
     await _runSync(() async {
       var user = _currentUser;
 
-      // Android supports an application-initiated authentication button.
-      // Web must first use the Google-rendered sign-in button.
       if (user == null) {
         if (!_googleSignIn.supportsAuthenticate()) {
           throw StateError('Please sign in with the Google button first.');
@@ -167,6 +188,7 @@ class GoogleCalendarService extends ChangeNotifier {
 
       if (authorization == null) {
         _hasCalendarAccess = false;
+
         throw StateError(
           'Calendar authorization expired. Please reconnect Google Calendar.',
         );
@@ -179,7 +201,13 @@ class GoogleCalendarService extends ChangeNotifier {
   }
 
   Future<void> _runSync(Future<void> Function() operation) async {
-    if (_isSyncing) return;
+    // Queue this request behind any previously requested sync.
+    final previousSync = _syncQueue;
+    final completer = Completer<void>();
+
+    _syncQueue = completer.future;
+
+    await previousSync;
 
     _isSyncing = true;
     _errorMessage = null;
@@ -202,6 +230,10 @@ class GoogleCalendarService extends ChangeNotifier {
     } finally {
       _isSyncing = false;
       notifyListeners();
+
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
     }
   }
 
@@ -214,7 +246,6 @@ class GoogleCalendarService extends ChangeNotifier {
       final calendarApi = CalendarApi(client);
 
       final now = DateTime.now();
-
       final timeMin = now.subtract(const Duration(days: 30));
       final timeMax = now.add(const Duration(days: 365));
 
@@ -263,25 +294,26 @@ class GoogleCalendarService extends ChangeNotifier {
         pageToken = response.nextPageToken;
       } while (pageToken != null);
 
-      // Replace the cache only after a successful complete fetch.
-      final box = _eventsBox;
-
-      if (box == null) {
-        throw StateError('Google Calendar cache is unavailable.');
-      }
-
-      await box.clear();
-
-      for (final event in fetchedEvents) {
-        await box.put(event.id, event.toMap());
-      }
-
-      _events = fetchedEvents..sort((a, b) => a.start.compareTo(b.start));
-
-      _lastSyncAt = DateTime.now();
+      await _saveCacheSnapshot(fetchedEvents);
     } finally {
       client.close();
     }
+  }
+
+  Future<void> _saveCacheSnapshot(
+    List<GoogleCalendarEvent> fetchedEvents,
+  ) async {
+    final cache = _calendarCache;
+
+    if (cache == null) {
+      throw StateError('Google Calendar cache is unavailable.');
+    }
+
+    final snapshot = await cache.saveSnapshot(fetchedEvents);
+
+    // Update in-memory state only after the cache snapshot is committed.
+    _events = snapshot.events;
+    _lastSyncAt = snapshot.lastSyncAt;
   }
 
   DateTime? _eventDateTime(EventDateTime? value) {
@@ -311,7 +343,7 @@ class GoogleCalendarService extends ChangeNotifier {
       _errorMessage = error.toString();
     }
 
-    // Deliberately retain the local event cache for offline viewing.
+    // Deliberately retain cached events and last successful sync time.
     notifyListeners();
   }
 
