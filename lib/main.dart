@@ -15,11 +15,13 @@ import 'dart:async';
 
 import 'core/services/daily_planning_reminder_scheduler.dart';
 import 'core/services/schedule_start_reminder_scheduler.dart';
+import 'core/services/google_calendar_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Hive.initFlutter();
+  await GoogleCalendarService.instance.initialize();
 
   await TaskRepository.instance.init();
   await ScheduleRepository.instance.init();
