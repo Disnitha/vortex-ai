@@ -1,5 +1,12 @@
 import '../../../models/task.dart';
 
+class AiTaskScoreBreakdown {
+  const AiTaskScoreBreakdown({required this.score, required this.reasons});
+
+  final int score;
+  final List<String> reasons;
+}
+
 class AiScheduler {
   const AiScheduler({this.clock});
 
@@ -18,8 +25,8 @@ class AiScheduler {
     };
 
     pendingTasks.sort((a, b) {
-      final aScore = _calculateTaskScore(a, now);
-      final bScore = _calculateTaskScore(b, now);
+      final aScore = _calculateTaskScore(a, now).score;
+      final bScore = _calculateTaskScore(b, now).score;
 
       final scoreComparison = bScore.compareTo(aScore);
 
@@ -27,7 +34,6 @@ class AiScheduler {
         return scoreComparison;
       }
 
-      // Earlier deadlines come first when scores are equal.
       if (a.deadline != null && b.deadline != null) {
         final deadlineComparison = a.deadline!.compareTo(b.deadline!);
 
@@ -48,15 +54,26 @@ class AiScheduler {
         return durationComparison;
       }
 
-      // Preserve the original order when all other comparisons tie.
       return originalOrder[a.id]!.compareTo(originalOrder[b.id]!);
     });
 
     return pendingTasks;
   }
 
-  int _calculateTaskScore(Task task, DateTime now) {
+  /// Returns the exact score and scoring factors used by the scheduler.
+  ///
+  /// This method does not determine whether the task is the highest-ranked
+  /// task. Ranking also depends on the other tasks and tie-breakers.
+  AiTaskScoreBreakdown scoreBreakdownFor(Task task) {
+    final now = clock?.call() ?? DateTime.now();
+    return _calculateTaskScore(task, now);
+  }
+
+  AiTaskScoreBreakdown _calculateTaskScore(Task task, DateTime now) {
     var score = _priorityScore(task.priority) * 100;
+    final reasons = <String>[
+      '${_priorityLabel(task.priority)} priority (+${_priorityScore(task.priority) * 100})',
+    ];
 
     if (task.deadline != null) {
       final timeUntilDeadline = task.deadline!.difference(now);
@@ -64,26 +81,45 @@ class AiScheduler {
       if (timeUntilDeadline.isNegative || timeUntilDeadline == Duration.zero) {
         final overdueDuration = now.difference(task.deadline!);
         final overdueHours = overdueDuration.inHours;
+        final overdueBonus = (overdueHours * 10).clamp(0, 80).toInt();
+        final deadlineBonus = 350 + overdueBonus;
 
-        // Cap the overdue-duration bonus so it cannot overpower
-        // the next priority level, even with the in-progress bonus.
-        final overdueBonus = (overdueHours * 10).clamp(0, 80);
-
-        score += 350 + overdueBonus;
+        score += deadlineBonus;
+        reasons.add('Overdue (+$deadlineBonus)');
       } else if (timeUntilDeadline <= const Duration(hours: 6)) {
         score += 80;
+        reasons.add('Due within 6 hours (+80)');
       } else if (timeUntilDeadline <= const Duration(hours: 24)) {
         score += 50;
+        reasons.add('Due within 24 hours (+50)');
       } else if (timeUntilDeadline <= const Duration(hours: 48)) {
         score += 25;
+        reasons.add('Due within 48 hours (+25)');
       }
     }
 
     if (task.status == TaskStatus.inProgress) {
       score += 10;
+      reasons.add('Already in progress (+10)');
     }
 
-    return score;
+    return AiTaskScoreBreakdown(
+      score: score,
+      reasons: List.unmodifiable(reasons),
+    );
+  }
+
+  String _priorityLabel(TaskPriority priority) {
+    switch (priority) {
+      case TaskPriority.low:
+        return 'Low';
+      case TaskPriority.medium:
+        return 'Medium';
+      case TaskPriority.high:
+        return 'High';
+      case TaskPriority.urgent:
+        return 'Urgent';
+    }
   }
 
   int _priorityScore(TaskPriority priority) {

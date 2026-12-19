@@ -298,5 +298,47 @@ void main() {
 
       expect(scheduled, isEmpty);
     });
+    test('does not schedule or cancel notifications on web', () async {
+      var scheduleCalls = 0;
+      var cancelCalls = 0;
+      var pendingCalls = 0;
+
+      final scheduler = DeadlineReminderScheduler(
+        settingsStore: settingsStore,
+        scheduleNotification:
+            ({
+              required id,
+              required title,
+              required body,
+              required scheduledAt,
+              payload,
+            }) async {
+              scheduleCalls++;
+            },
+        cancelNotification: (id) async {
+          cancelCalls++;
+        },
+        pendingNotifications: () async {
+          pendingCalls++;
+          return [];
+        },
+        isWeb: true,
+      );
+
+      final task = Task(
+        id: 'web-test-task',
+        title: 'Web test task',
+        createdAt: DateTime.now(),
+        deadline: DateTime.now().add(const Duration(hours: 3)),
+      );
+
+      await scheduler.syncTask(task);
+      await scheduler.cancelTask(task.id);
+      await scheduler.syncTasks([task]);
+
+      expect(scheduleCalls, 0);
+      expect(cancelCalls, 0);
+      expect(pendingCalls, 0);
+    });
   });
 }

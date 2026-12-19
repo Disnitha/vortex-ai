@@ -483,61 +483,138 @@ class _DateSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
+    final today = DateUtils.dateOnly(DateTime.now());
+
+    // Display the complete Monday–Sunday week containing the selected date.
+    final weekStart = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day - (selectedDate.weekday - 1),
+    );
 
     final dates = List.generate(
       7,
-      (index) => DateTime(today.year, today.month, today.day + index),
+      (index) => weekStart.add(Duration(days: index)),
     );
 
-    return SizedBox(
-      height: 90,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: dates.length,
-        separatorBuilder: (_, _) {
-          return const SizedBox(width: AppSpacing.sm);
-        },
-        itemBuilder: (context, index) {
-          final date = dates[index];
-
-          final isSelected =
-              date.year == selectedDate.year &&
-              date.month == selectedDate.month &&
-              date.day == selectedDate.day;
-
-          return GestureDetector(
-            onTap: () => onDateSelected(date),
-            child: Container(
-              width: 64,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.primary
-                    : Theme.of(context).cardColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    _weekdayLabel(date.weekday),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${date.day}',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                MaterialLocalizations.of(context).formatMonthYear(selectedDate),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          );
-        },
-      ),
+            IconButton(
+              key: const ValueKey('calendar-previous-week'),
+              tooltip: 'Previous week',
+              onPressed: () {
+                onDateSelected(selectedDate.subtract(const Duration(days: 7)));
+              },
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            IconButton(
+              key: const ValueKey('calendar-date-picker'),
+              tooltip: 'Choose date',
+              onPressed: () async {
+                final pickedDate = await showDatePicker(
+                  context: context,
+                  initialDate: selectedDate,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
+
+                if (pickedDate != null) {
+                  onDateSelected(pickedDate);
+                }
+              },
+              icon: const Icon(Icons.calendar_month_rounded),
+            ),
+            IconButton(
+              key: const ValueKey('calendar-next-week'),
+              tooltip: 'Next week',
+              onPressed: () {
+                onDateSelected(selectedDate.add(const Duration(days: 7)));
+              },
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SizedBox(
+          height: 76,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: dates.length,
+            separatorBuilder: (_, _) {
+              return const SizedBox(width: AppSpacing.sm);
+            },
+            itemBuilder: (context, index) {
+              final date = dates[index];
+
+              final isSelected = DateUtils.isSameDay(date, selectedDate);
+
+              final isToday = DateUtils.isSameDay(date, today);
+
+              return GestureDetector(
+                onTap: () => onDateSelected(date),
+                child: Container(
+                  key: isSelected
+                      ? const ValueKey('calendar-selected-date')
+                      : ValueKey(
+                          'calendar-date-${date.year}-${date.month}-${date.day}',
+                        ),
+                  width: 64,
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isToday && !isSelected
+                          ? AppColors.primary
+                          : Colors.transparent,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _weekdayLabel(date.weekday),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isSelected
+                              ? Colors.white
+                              : Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${date.day}',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected
+                              ? Colors.white
+                              : Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -554,62 +631,36 @@ class _ScheduleCard extends StatelessWidget {
   final ScheduledTask scheduledTask;
   final Task? task;
 
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Row(
-          children: [
-            Container(
-              width: 4,
-              height: 72,
-              decoration: BoxDecoration(
-                color: scheduledTask.isBreak
-                    ? Colors.orange
-                    : AppColors.primary,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _formatTime(scheduledTask.startTime),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    scheduledTask.blockType == ScheduledBlockType.shortBreak
-                        ? 'Short Break'
-                        : scheduledTask.blockType ==
-                              ScheduledBlockType.longBreak
-                        ? 'Long Break'
-                        : task?.title ?? 'Unknown task',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    scheduledTask.isBreak
-                        ? 'Rest time • ${_formatDuration(scheduledTask.duration)}'
-                        : task == null
-                        ? 'Task no longer exists'
-                        : '${task!.category} • '
-                              '${_formatDuration(scheduledTask.duration)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  bool get _isCurrent {
+    final now = DateTime.now();
+    return !now.isBefore(scheduledTask.startTime) &&
+        now.isBefore(scheduledTask.endTime);
+  }
+
+  Color _priorityColor(TaskPriority priority) {
+    switch (priority) {
+      case TaskPriority.urgent:
+        return AppColors.error;
+      case TaskPriority.high:
+        return AppColors.warning;
+      case TaskPriority.medium:
+        return AppColors.primaryLight;
+      case TaskPriority.low:
+        return AppColors.textSecondary;
+    }
+  }
+
+  String _priorityLabel(TaskPriority priority) {
+    switch (priority) {
+      case TaskPriority.urgent:
+        return 'Urgent';
+      case TaskPriority.high:
+        return 'High';
+      case TaskPriority.medium:
+        return 'Medium';
+      case TaskPriority.low:
+        return 'Low';
+    }
   }
 
   String _formatTime(DateTime time) {
@@ -628,11 +679,160 @@ class _ScheduleCard extends StatelessWidget {
       return '$hours h $minutes min';
     }
 
-    if (hours > 0) {
-      return '$hours h';
-    }
+    if (hours > 0) return '$hours h';
 
     return '$minutes min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isBreak = scheduledTask.isBreak;
+    final isCurrent = _isCurrent;
+    final accentColor = isBreak
+        ? Colors.orange
+        : isCurrent
+        ? AppColors.success
+        : AppColors.primary;
+
+    final title = switch (scheduledTask.blockType) {
+      ScheduledBlockType.shortBreak => 'Short Break',
+      ScheduledBlockType.longBreak => 'Long Break',
+      ScheduledBlockType.task => task?.title ?? 'Unknown task',
+    };
+
+    return Card(
+      elevation: isCurrent ? 2 : 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isCurrent
+              ? AppColors.success.withValues(alpha: 0.55)
+              : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+          width: isCurrent ? 1.3 : 0.7,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: accentColor,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        isBreak ? Icons.coffee_rounded : Icons.schedule_rounded,
+                        size: 15,
+                        color: accentColor,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${_formatTime(scheduledTask.startTime)}'
+                          ' – ${_formatTime(scheduledTask.endTime)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (isCurrent)
+                        _buildBadge(label: 'NOW', color: AppColors.success),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (isBreak)
+                        _buildBadge(
+                          label:
+                              scheduledTask.blockType ==
+                                  ScheduledBlockType.longBreak
+                              ? 'Long break'
+                              : 'Short break',
+                          color: Colors.orange,
+                        )
+                      else if (task != null) ...[
+                        _buildBadge(
+                          label: task!.category,
+                          color: AppColors.primary,
+                        ),
+                        _buildBadge(
+                          label: _priorityLabel(task!.priority),
+                          color: _priorityColor(task!.priority),
+                        ),
+                      ] else
+                        _buildBadge(
+                          label: 'Task unavailable',
+                          color: AppColors.textSecondary,
+                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.timelapse_rounded,
+                            size: 14,
+                            color: AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatDuration(scheduledTask.duration),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBadge({required String label, required Color color}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
   }
 }
 

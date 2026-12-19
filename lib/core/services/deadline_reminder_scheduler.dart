@@ -25,8 +25,10 @@ class DeadlineReminderScheduler {
     required this.cancelNotification,
     required this.pendingNotifications,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
-
+    bool? isWeb,
+  }) : _clock = clock ?? DateTime.now,
+       _isWeb = isWeb ?? kIsWeb;
+  final bool _isWeb;
   static final DeadlineReminderScheduler instance = DeadlineReminderScheduler(
     settingsStore: NotificationSettingsRepository.instance,
     scheduleNotification:
@@ -76,6 +78,7 @@ class DeadlineReminderScheduler {
   }
 
   Future<void> syncTask(Task task) async {
+    if (_isWeb) return;
     final id = notificationIdForTask(task.id);
     final settings = settingsStore.settings;
 
@@ -105,10 +108,12 @@ class DeadlineReminderScheduler {
   }
 
   Future<void> cancelTask(String taskId) async {
+    if (_isWeb) return;
     await cancelNotification(notificationIdForTask(taskId));
   }
 
   Future<void> syncTasks(Iterable<Task> tasks) async {
+    if (_isWeb) return;
     final taskList = tasks.toList(growable: false);
     final expectedNotificationIds = <int>{};
 

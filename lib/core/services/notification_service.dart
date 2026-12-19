@@ -128,8 +128,12 @@ class PluginNotificationClient implements NotificationClient {
 
 /// Main notification service used by Vortex AI.
 class NotificationService {
-  NotificationService({required this._client, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  NotificationService({
+    required NotificationClient client,
+    DateTime Function()? clock,
+  }) : this._(client, clock ?? DateTime.now);
+
+  NotificationService._(this._client, this._clock);
 
   static final NotificationService instance = NotificationService(
     client: PluginNotificationClient(),

@@ -418,4 +418,57 @@ void main() {
       },
     );
   });
+
+  group('CalendarScreen date navigation', () {
+    testWidgets('moves to the next week', (tester) async {
+      await resetRepositories(tester);
+      await pumpCalendar(tester);
+
+      final today = DateUtils.dateOnly(DateTime.now());
+      final nextWeek = today.add(const Duration(days: 7));
+
+      await tester.tap(find.byKey(const ValueKey('calendar-next-week')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('calendar-selected-date')),
+        findsOneWidget,
+      );
+
+      expect(
+        find.byKey(
+          ValueKey(
+            'calendar-date-${nextWeek.year}-${nextWeek.month}-${nextWeek.day}',
+          ),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('moves back to the previous week', (tester) async {
+      await resetRepositories(tester);
+      await pumpCalendar(tester);
+
+      await tester.tap(find.byKey(const ValueKey('calendar-next-week')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('calendar-previous-week')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('calendar-selected-date')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('opens the date picker', (tester) async {
+      await resetRepositories(tester);
+      await pumpCalendar(tester);
+
+      await tester.tap(find.byKey(const ValueKey('calendar-date-picker')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+    });
+  });
 }

@@ -170,18 +170,14 @@ class ScheduleRepository extends ChangeNotifier {
     final matchingTasks = _scheduledTasks
         .where((task) => task.taskId == taskId)
         .toList();
-
     if (matchingTasks.isEmpty) {
       return;
     }
 
     final ids = matchingTasks.map((task) => task.id).toList();
-
     final box = Hive.box(_boxName);
     await box.deleteAll(ids);
-
     _scheduledTasks.removeWhere((task) => task.taskId == taskId);
-
     notifyListeners();
   }
 
