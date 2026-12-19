@@ -11,6 +11,11 @@ import 'core/theme/app_theme.dart';
 import 'features/navigation/main_navigation.dart';
 import 'core/services/deadline_reminder_scheduler.dart';
 
+import 'dart:async';
+
+import 'core/services/daily_planning_reminder_scheduler.dart';
+import 'core/services/schedule_start_reminder_scheduler.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -26,16 +31,51 @@ Future<void> main() async {
     await NotificationService.instance.initialize();
 
     final deadlineScheduler = DeadlineReminderScheduler.instance;
+    final scheduleStartScheduler = ScheduleStartReminderScheduler.instance;
+    final dailyPlanningScheduler = DailyPlanningReminderScheduler.instance;
 
+    // Configure automatic deadline reminder synchronization.
     TaskRepository.instance.configureDeadlineReminderScheduler(
       deadlineScheduler,
     );
 
-    NotificationSettingsRepository.instance.setOnSettingsChanged(
-      () => deadlineScheduler.syncTasks(TaskRepository.instance.tasks),
+    // Synchronize schedule-start reminders whenever scheduled blocks change.
+    ScheduleRepository.instance.addListener(() {
+      unawaited(
+        scheduleStartScheduler.syncSchedules(
+          ScheduleRepository.instance.scheduledTasks,
+        ),
+      );
+    });
+
+    // Also refresh reminders when task details or status change.
+    TaskRepository.instance.addListener(() {
+      unawaited(
+        scheduleStartScheduler.syncSchedules(
+          ScheduleRepository.instance.scheduledTasks,
+        ),
+      );
+    });
+
+    // Synchronize all reminder types whenever notification settings change.
+    NotificationSettingsRepository.instance.setOnSettingsChanged(() async {
+      await deadlineScheduler.syncTasks(TaskRepository.instance.tasks);
+
+      await scheduleStartScheduler.syncSchedules(
+        ScheduleRepository.instance.scheduledTasks,
+      );
+
+      await dailyPlanningScheduler.sync();
+    });
+
+    // Synchronize existing data when the application starts.
+    await deadlineScheduler.syncTasks(TaskRepository.instance.tasks);
+
+    await scheduleStartScheduler.syncSchedules(
+      ScheduleRepository.instance.scheduledTasks,
     );
 
-    await deadlineScheduler.syncTasks(TaskRepository.instance.tasks);
+    await dailyPlanningScheduler.sync();
   }
 
   runApp(const VortexAI());

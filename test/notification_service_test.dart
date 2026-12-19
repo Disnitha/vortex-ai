@@ -1,12 +1,37 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vortex_ai/core/services/notification_service.dart';
 
-class FakeNotificationClient implements NotificationClient {
+class FakeNotificationClient
+    implements NotificationClient, DailyNotificationClient {
+  int dailyScheduleCount = 0;
+  int? dailyHour;
+  int? dailyMinute;
   int initializeCount = 0;
   int permissionRequestCount = 0;
   bool permissionGranted = true;
 
   final Map<int, PendingNotificationInfo> notifications = {};
+
+  @override
+  Future<void> scheduleDaily({
+    required int id,
+    required String title,
+    required String body,
+    required int hour,
+    required int minute,
+    String? payload,
+  }) async {
+    dailyScheduleCount++;
+    dailyHour = hour;
+    dailyMinute = minute;
+
+    notifications[id] = PendingNotificationInfo(
+      id: id,
+      title: title,
+      body: body,
+      payload: payload,
+    );
+  }
 
   @override
   Future<void> initialize() async {

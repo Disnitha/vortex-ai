@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:flutter_timezone/flutter_timezone.dart';
 
 /// Platform-independent interface so notification scheduling can be tested
 /// without invoking the native notification plugin.
@@ -24,6 +25,17 @@ abstract interface class NotificationClient {
   Future<List<PendingNotificationInfo>> pendingNotifications();
 }
 
+abstract interface class DailyNotificationClient {
+  Future<void> scheduleDaily({
+    required int id,
+    required String title,
+    required String body,
+    required int hour,
+    required int minute,
+    String? payload,
+  });
+}
+
 class PendingNotificationInfo {
   const PendingNotificationInfo({
     required this.id,
@@ -39,7 +51,8 @@ class PendingNotificationInfo {
 }
 
 /// Production implementation backed by flutter_local_notifications.
-class PluginNotificationClient implements NotificationClient {
+class PluginNotificationClient
+    implements NotificationClient, DailyNotificationClient {
   PluginNotificationClient({FlutterLocalNotificationsPlugin? plugin})
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
@@ -47,11 +60,65 @@ class PluginNotificationClient implements NotificationClient {
 
   @override
   Future<void> initialize() async {
+    final timezoneInfo = await FlutterTimezone.getLocalTimezone();
+
+    tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
 
     await _plugin.initialize(settings: settings);
+  }
+
+  @override
+  Future<void> scheduleDaily({
+    required int id,
+    required String title,
+    required String body,
+    required int hour,
+    required int minute,
+    String? payload,
+  }) async {
+    final now = tz.TZDateTime.now(tz.local);
+
+    var scheduledDate = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
+
+    if (!scheduledDate.isAfter(now)) {
+      scheduledDate = tz.TZDateTime(
+        tz.local,
+        now.year,
+        now.month,
+        now.day + 1,
+        hour,
+        minute,
+      );
+    }
+
+    await _plugin.zonedSchedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: scheduledDate,
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'vortex_reminders',
+          'Vortex AI reminders',
+          channelDescription: 'Task and schedule reminders from Vortex AI.',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: payload,
+    );
   }
 
   @override
@@ -206,6 +273,58 @@ class NotificationService {
   Future<List<PendingNotificationInfo>> getPendingNotifications() async {
     await initialize();
     return _client.pendingNotifications();
+  }
+
+  Future<void> scheduleDailyNotification({
+    required int id,
+    required String title,
+    required String body,
+    required int hour,
+    required int minute,
+    String? payload,
+  }) async {
+    if (id < 0 || id > maximumNotificationId) {
+      throw ArgumentError.value(id, 'id', 'Invalid notification ID.');
+    }
+
+    if (title.trim().isEmpty) {
+      throw ArgumentError.value(title, 'title', 'Title cannot be empty.');
+    }
+
+    if (body.trim().isEmpty) {
+      throw ArgumentError.value(body, 'body', 'Body cannot be empty.');
+    }
+
+    if (hour < 0 || hour > 23) {
+      throw ArgumentError.value(hour, 'hour', 'Hour must be between 0 and 23.');
+    }
+
+    if (minute < 0 || minute > 59) {
+      throw ArgumentError.value(
+        minute,
+        'minute',
+        'Minute must be between 0 and 59.',
+      );
+    }
+
+    await initialize();
+
+    if (_client is! DailyNotificationClient) {
+      throw UnsupportedError(
+        'The notification client does not support daily notifications.',
+      );
+    }
+
+    final dailyClient = _client as DailyNotificationClient;
+
+    await dailyClient.scheduleDaily(
+      id: id,
+      title: title,
+      body: body,
+      hour: hour,
+      minute: minute,
+      payload: payload,
+    );
   }
 
   void _validateNotification({
