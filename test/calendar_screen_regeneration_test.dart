@@ -119,6 +119,12 @@ void main() {
       final scheduledDate = DateTime(now.year, now.month, now.day + 1);
 
       // Select tomorrow to guarantee a full planning window.
+      // Move to next week when tomorrow falls outside the current week.
+      if (DateTime.now().weekday == DateTime.sunday) {
+        await tester.tap(find.byKey(const ValueKey('calendar-next-week')));
+        await tester.pumpAndSettle();
+      }
+
       await tester.tap(find.text('${scheduledDate.day}'));
       await tester.pumpAndSettle();
 
@@ -161,6 +167,12 @@ void main() {
       await pumpCalendar(tester);
 
       // Select tomorrow so regeneration has a full planning window.
+      // Move to next week when tomorrow falls outside the current week.
+      if (DateTime.now().weekday == DateTime.sunday) {
+        await tester.tap(find.byKey(const ValueKey('calendar-next-week')));
+        await tester.pumpAndSettle();
+      }
+
       await tester.tap(find.text('${scheduledDate.day}'));
       await tester.pumpAndSettle();
 
@@ -329,6 +341,12 @@ void main() {
       await pumpCalendar(tester);
 
       // Regenerate tomorrow's schedule.
+      // Move to next week when tomorrow falls outside the current week.
+      if (DateTime.now().weekday == DateTime.sunday) {
+        await tester.tap(find.byKey(const ValueKey('calendar-next-week')));
+        await tester.pumpAndSettle();
+      }
+
       await tester.tap(find.text('${scheduledDate.day}'));
       await tester.pumpAndSettle();
 
