@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local diagnostic files and backups
+/flutter
+/calendar_test_log.txt
+/project_tree.txt
+/vortex_ai.rar
