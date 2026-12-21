@@ -586,5 +586,57 @@ void main() {
       expect(box.containsKey('past'), isTrue);
       expect(box.containsKey('ongoing'), isTrue);
     });
+    test('preserves blocks exactly at future cleanup boundaries', () async {
+      final from = DateTime(2026, 12, 11, 10);
+      final until = from.add(const Duration(hours: 3));
+
+      final blocks = [
+        ScheduledTask(
+          id: 'at_from',
+          taskId: 'task-1',
+          startTime: from,
+          endTime: from.add(const Duration(minutes: 30)),
+        ),
+        ScheduledTask(
+          id: 'inside_range',
+          taskId: 'task-1',
+          startTime: from.add(const Duration(hours: 1)),
+          endTime: from.add(const Duration(hours: 1, minutes: 30)),
+        ),
+        ScheduledTask(
+          id: 'at_until',
+          taskId: 'task-1',
+          startTime: until,
+          endTime: until.add(const Duration(minutes: 30)),
+        ),
+        ScheduledTask(
+          id: 'other_task',
+          taskId: 'task-2',
+          startTime: from.add(const Duration(hours: 1)),
+          endTime: from.add(const Duration(hours: 1, minutes: 30)),
+        ),
+      ];
+
+      await repository.addScheduledTasks(blocks);
+
+      await repository.removeFutureScheduledTasksForTask(
+        'task-1',
+        from: from,
+        until: until,
+      );
+
+      expect(repository.scheduledTasks.map((task) => task.id).toSet(), {
+        'at_from',
+        'at_until',
+        'other_task',
+      });
+
+      final box = Hive.box('scheduled_tasks');
+
+      expect(box.containsKey('inside_range'), isFalse);
+      expect(box.containsKey('at_from'), isTrue);
+      expect(box.containsKey('at_until'), isTrue);
+      expect(box.containsKey('other_task'), isTrue);
+    });
   });
 }

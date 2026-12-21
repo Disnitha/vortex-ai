@@ -173,5 +173,22 @@ void main() {
       expect(repository.settings.dailyReminderHour, 8);
       expect(repository.settings.dailyReminderMinute, 0);
     });
+    test(
+      'invokes settings changed callback after saving preferences',
+      () async {
+        var callbackInvoked = false;
+
+        repository.setOnSettingsChanged(() async {
+          callbackInvoked = true;
+        });
+
+        await repository.saveSettings(
+          const NotificationReminderSettings(deadlineRemindersEnabled: true),
+        );
+
+        expect(callbackInvoked, isTrue);
+        expect(repository.settings.deadlineRemindersEnabled, isTrue);
+      },
+    );
   });
 }
