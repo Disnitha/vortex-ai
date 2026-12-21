@@ -340,5 +340,130 @@ void main() {
       expect(cancelCalls, 0);
       expect(pendingCalls, 0);
     });
+
+    test('preserves an existing reminder when rescheduling fails', () async {
+      await settingsStore.saveSettings(
+        settingsStore.settings.copyWith(
+          deadlineRemindersEnabled: true,
+          deadlineReminderMinutesBefore: 60,
+        ),
+      );
+
+      final task = createTask();
+      final id = scheduler.notificationIdForTask(task.id);
+
+      scheduled[id] = PendingNotificationInfo(
+        id: id,
+        title: 'Upcoming deadline',
+        body: 'Previous reminder',
+        payload: '${DeadlineReminderScheduler.payloadPrefix}${task.id}',
+      );
+
+      final failingScheduler = DeadlineReminderScheduler(
+        settingsStore: settingsStore,
+        clock: () => now,
+        scheduleNotification:
+            ({
+              required id,
+              required title,
+              required body,
+              required scheduledAt,
+              payload,
+            }) async {
+              throw StateError('Simulated scheduling failure');
+            },
+        cancelNotification: (id) async {
+          scheduled.remove(id);
+          cancelled.add(id);
+        },
+        pendingNotifications: () async => scheduled.values.toList(),
+      );
+
+      await failingScheduler.syncTasks([task]);
+
+      expect(scheduled.containsKey(id), isTrue);
+      expect(cancelled, isNot(contains(id)));
+    });
+
+    test(
+      'retries a failed cancellation during obsolete reminder cleanup',
+      () async {
+        await settingsStore.saveSettings(
+          settingsStore.settings.copyWith(deadlineRemindersEnabled: true),
+        );
+
+        final task = createTask(
+          id: 'completed_task',
+          status: TaskStatus.completed,
+        );
+
+        final id = scheduler.notificationIdForTask(task.id);
+
+        scheduled[id] = PendingNotificationInfo(
+          id: id,
+          title: 'Upcoming deadline',
+          body: 'Old reminder',
+          payload: '${DeadlineReminderScheduler.payloadPrefix}${task.id}',
+        );
+
+        var cancelAttempts = 0;
+
+        final retryScheduler = DeadlineReminderScheduler(
+          settingsStore: settingsStore,
+          clock: () => now,
+          scheduleNotification: ({
+            required id,
+            required title,
+            required body,
+            required scheduledAt,
+            payload,
+          }) async {},
+          cancelNotification: (notificationId) async {
+            cancelAttempts++;
+
+            if (cancelAttempts == 1) {
+              throw StateError('Simulated cancellation failure');
+            }
+
+            scheduled.remove(notificationId);
+          },
+          pendingNotifications: () async => scheduled.values.toList(),
+        );
+
+        await retryScheduler.syncTasks([task]);
+
+        expect(cancelAttempts, 2);
+        expect(scheduled.containsKey(id), isFalse);
+      },
+    );
+
+    test('reschedules reminders after the configured offset changes', () async {
+      await settingsStore.saveSettings(
+        settingsStore.settings.copyWith(
+          deadlineRemindersEnabled: true,
+          deadlineReminderMinutesBefore: 60,
+        ),
+      );
+
+      final task = createTask();
+
+      await scheduler.syncTask(task);
+
+      final id = scheduler.notificationIdForTask(task.id);
+
+      expect(scheduledTimes[id], now.add(const Duration(hours: 4)));
+
+      await settingsStore.saveSettings(
+        settingsStore.settings.copyWith(deadlineReminderMinutesBefore: 30),
+      );
+
+      await scheduler.syncTasks([task]);
+
+      expect(
+        scheduledTimes[id],
+        now.add(const Duration(hours: 4, minutes: 30)),
+      );
+      expect(scheduled.length, 1);
+    });
   });
 }
