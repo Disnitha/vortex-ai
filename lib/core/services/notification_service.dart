@@ -1,6 +1,6 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:flutter_timezone/flutter_timezone.dart';
 
 /// Platform-independent interface so notification scheduling can be tested
@@ -208,6 +208,8 @@ class NotificationService {
 
   static const int maximumNotificationId = 0x7fffffff;
 
+  Future<void>? _initializationFuture;
+
   final NotificationClient _client;
   final DateTime Function() _clock;
 
@@ -216,14 +218,27 @@ class NotificationService {
   bool get isInitialized => _initialized;
 
   Future<void> initialize() async {
-    if (_initialized) {
+    if (_initialized) return;
+
+    final existingInitialization = _initializationFuture;
+    if (existingInitialization != null) {
+      await existingInitialization;
       return;
     }
 
     tz_data.initializeTimeZones();
-    await _client.initialize();
 
-    _initialized = true;
+    final initialization = _client.initialize();
+    _initializationFuture = initialization;
+
+    try {
+      await initialization;
+      _initialized = true;
+    } finally {
+      if (identical(_initializationFuture, initialization)) {
+        _initializationFuture = null;
+      }
+    }
   }
 
   Future<bool> requestPermission() async {
