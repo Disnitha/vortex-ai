@@ -6,6 +6,7 @@ class TimeBlock {
   final DateTime startTime;
   final DateTime endTime;
   final ScheduledBlockType blockType;
+  final bool isExternal;
 
   const TimeBlock({
     required this.id,
@@ -13,6 +14,7 @@ class TimeBlock {
     required this.startTime,
     required this.endTime,
     this.blockType = ScheduledBlockType.task,
+    this.isExternal = false,
   });
 
   Duration get duration {
@@ -27,6 +29,7 @@ class TimeBlock {
     DateTime? startTime,
     DateTime? endTime,
     ScheduledBlockType? blockType,
+    bool? isExternal,
   }) {
     return TimeBlock(
       id: id ?? this.id,
@@ -34,6 +37,7 @@ class TimeBlock {
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       blockType: blockType ?? this.blockType,
+      isExternal: isExternal ?? this.isExternal,
     );
   }
 
@@ -43,6 +47,12 @@ class TimeBlock {
   }
 
   ScheduledTask toScheduledTask() {
+    if (isExternal) {
+      throw StateError(
+        'External calendar events cannot be saved as Vortex scheduled tasks.',
+      );
+    }
+
     return ScheduledTask(
       id: id,
       taskId: taskId,

@@ -8,6 +8,8 @@ import 'package:vortex_ai/features/scheduler/ai_scheduler/schedule_generation_se
 import 'package:vortex_ai/models/task.dart';
 import 'package:vortex_ai/models/scheduled_task.dart';
 import 'package:vortex_ai/features/scheduler/time_blocking/time_block.dart';
+import 'package:vortex_ai/models/google_calendar_event.dart';
+import 'package:vortex_ai/features/scheduler/optimization/schedule_quality_analyzer.dart';
 
 void main() {
   late Directory testDirectory;
@@ -883,6 +885,354 @@ void main() {
             isFalse,
           );
         }
+      },
+    );
+
+    test('protects a Google Calendar event from task scheduling', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.init();
+      await repository.clearAll();
+
+      final start = DateTime(2026, 12, 22, 9);
+      final end = DateTime(2026, 12, 22, 12);
+
+      final event = GoogleCalendarEvent(
+        id: 'calendar_task_protection',
+        title: 'Meeting',
+        start: DateTime(2026, 12, 22, 10),
+        end: DateTime(2026, 12, 22, 11),
+        isAllDay: false,
+      );
+
+      final service = ScheduleGenerationService(
+        scheduleRepository: repository,
+        calendarEventsProvider: () => [event],
+      );
+
+      final task = Task(
+        id: 'calendar_protected_task',
+        title: 'Study',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(result.blocks, isNotEmpty);
+
+      final protectedInterval = TimeBlock(
+        id: 'calendar_test_interval',
+        taskId: 'calendar_test_interval',
+        startTime: event.start,
+        endTime: event.end,
+        isExternal: true,
+      );
+
+      expect(
+        result.blocks.any((block) => block.overlaps(protectedInterval)),
+        isFalse,
+      );
+    });
+
+    test('Google Calendar events also protect break allocation', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.init();
+      await repository.clearAll();
+
+      final start = DateTime(2026, 12, 23, 9);
+      final end = DateTime(2026, 12, 23, 15);
+
+      final event = GoogleCalendarEvent(
+        id: 'calendar_break_protection',
+        title: 'Appointment',
+        start: DateTime(2026, 12, 23, 11),
+        end: DateTime(2026, 12, 23, 12),
+        isAllDay: false,
+      );
+
+      final service = ScheduleGenerationService(
+        scheduleRepository: repository,
+        calendarEventsProvider: () => [event],
+      );
+
+      final task = Task(
+        id: 'calendar_break_task',
+        title: 'Long study session',
+        estimatedMinutes: 180,
+        createdAt: start,
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+        enableBreaks: true,
+      );
+
+      final breaks = result.blocks.where((block) => block.isBreak).toList();
+
+      expect(breaks, isNotEmpty);
+
+      final protectedInterval = TimeBlock(
+        id: 'calendar_break_interval',
+        taskId: 'calendar_break_interval',
+        startTime: event.start,
+        endTime: event.end,
+        isExternal: true,
+      );
+
+      expect(breaks.any((block) => block.overlaps(protectedInterval)), isFalse);
+    });
+
+    test(
+      'supports task scheduling on both sides of a calendar event',
+      () async {
+        final repository = ScheduleRepository.instance;
+        await repository.init();
+        await repository.clearAll();
+
+        final start = DateTime(2026, 12, 24, 9);
+        final end = DateTime(2026, 12, 24, 13);
+
+        final event = GoogleCalendarEvent(
+          id: 'calendar_before_after',
+          title: 'Meeting',
+          start: DateTime(2026, 12, 24, 10),
+          end: DateTime(2026, 12, 24, 11),
+          isAllDay: false,
+        );
+
+        final service = ScheduleGenerationService(
+          scheduleRepository: repository,
+          calendarEventsProvider: () => [event],
+        );
+
+        final tasks = [
+          Task(
+            id: 'before_event_task',
+            title: 'First task',
+            estimatedMinutes: 60,
+            createdAt: start,
+          ),
+          Task(
+            id: 'after_event_task',
+            title: 'Second task',
+            estimatedMinutes: 60,
+            createdAt: start,
+          ),
+        ];
+
+        final result = await service.generateScheduleWithQuality(
+          tasks: tasks,
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final workBlocks = result.blocks
+            .where((block) => !block.isBreak)
+            .toList();
+
+        expect(
+          workBlocks.any(
+            (block) =>
+                block.endTime.isBefore(event.start) ||
+                block.endTime.isAtSameMomentAs(event.start),
+          ),
+          isTrue,
+        );
+
+        expect(
+          workBlocks.any(
+            (block) =>
+                block.startTime.isAfter(event.end) ||
+                block.startTime.isAtSameMomentAs(event.end),
+          ),
+          isTrue,
+        );
+
+        expect(workBlocks, hasLength(2));
+      },
+    );
+
+    test('ignores calendar events outside the planning window', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.init();
+      await repository.clearAll();
+
+      final start = DateTime(2026, 12, 25, 9);
+      final end = DateTime(2026, 12, 25, 12);
+
+      final event = GoogleCalendarEvent(
+        id: 'calendar_outside_window',
+        title: 'Earlier appointment',
+        start: DateTime(2026, 12, 25, 7),
+        end: DateTime(2026, 12, 25, 8),
+        isAllDay: false,
+      );
+
+      final service = ScheduleGenerationService(
+        scheduleRepository: repository,
+        calendarEventsProvider: () => [event],
+      );
+
+      final task = Task(
+        id: 'outside_event_task',
+        title: 'Study',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(result.blocks, hasLength(1));
+      expect(result.blocks.single.startTime, start);
+    });
+
+    test('all-day calendar events protect the entire day', () async {
+      final repository = ScheduleRepository.instance;
+      await repository.init();
+      await repository.clearAll();
+
+      final start = DateTime(2026, 12, 26, 9);
+      final end = DateTime(2026, 12, 26, 17);
+
+      final event = GoogleCalendarEvent(
+        id: 'calendar_all_day',
+        title: 'All-day event',
+        start: DateTime(2026, 12, 26),
+        end: DateTime(2026, 12, 27),
+        isAllDay: true,
+      );
+
+      final service = ScheduleGenerationService(
+        scheduleRepository: repository,
+        calendarEventsProvider: () => [event],
+      );
+
+      final task = Task(
+        id: 'all_day_blocked_task',
+        title: 'Study',
+        estimatedMinutes: 60,
+        createdAt: start,
+      );
+
+      final result = await service.generateScheduleWithQuality(
+        tasks: [task],
+        availableStart: start,
+        availableEnd: end,
+      );
+
+      expect(result.blocks, isEmpty);
+    });
+
+    test(
+      'calendar events are not persisted as Vortex scheduled tasks',
+      () async {
+        final repository = ScheduleRepository.instance;
+        await repository.init();
+        await repository.clearAll();
+
+        final start = DateTime(2026, 12, 27, 9);
+        final end = DateTime(2026, 12, 27, 12);
+
+        final event = GoogleCalendarEvent(
+          id: 'calendar_not_persisted',
+          title: 'External meeting',
+          start: DateTime(2026, 12, 27, 10),
+          end: DateTime(2026, 12, 27, 11),
+          isAllDay: false,
+        );
+
+        final service = ScheduleGenerationService(
+          scheduleRepository: repository,
+          calendarEventsProvider: () => [event],
+        );
+
+        final task = Task(
+          id: 'calendar_persistence_task',
+          title: 'Study',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        await service.generateScheduleWithQuality(
+          tasks: [task],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        final savedBlocks = repository.getScheduledTasksForDate(start);
+
+        expect(
+          savedBlocks.any((block) => block.id.startsWith('google_calendar_')),
+          isFalse,
+        );
+
+        expect(savedBlocks.any((block) => block.taskId == task.id), isTrue);
+      },
+    );
+
+    test(
+      'external calendar intervals are not counted as task productivity',
+      () async {
+        final start = DateTime(2026, 12, 28, 9);
+        final end = DateTime(2026, 12, 28, 12);
+
+        final task = Task(
+          id: 'external_quality_task',
+          title: 'Study',
+          estimatedMinutes: 60,
+          createdAt: start,
+        );
+
+        // Deliberately use the task ID to verify that isExternal, rather than
+        // taskId alone, determines whether a block represents productive work.
+        final externalBlock = TimeBlock(
+          id: 'external_quality_block',
+          taskId: task.id,
+          startTime: start,
+          endTime: start.add(const Duration(hours: 1)),
+          isExternal: true,
+        );
+
+        final quality = ScheduleQualityAnalyzer().analyze(
+          tasks: [task],
+          scheduledBlocks: [externalBlock],
+          availableStart: start,
+          availableEnd: end,
+        );
+
+        expect(quality.taskCoverage, 0);
+        expect(quality.timeUtilization, 0);
+      },
+    );
+
+    test(
+      'external marker survives copyWith and blocks persistence conversion',
+      () {
+        final block = TimeBlock(
+          id: 'external_copy_test',
+          taskId: 'external_copy_test',
+          startTime: DateTime(2026, 12, 29, 10),
+          endTime: DateTime(2026, 12, 29, 11),
+          isExternal: true,
+        );
+
+        final copied = block.copyWith(
+          startTime: DateTime(2026, 12, 29, 10, 30),
+        );
+
+        expect(copied.isExternal, isTrue);
+
+        expect(() => copied.toScheduledTask(), throwsA(isA<StateError>()));
       },
     );
   });

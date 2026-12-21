@@ -126,6 +126,7 @@ class ScheduleQualityAnalyzer {
                 (block) =>
                     block.taskId == task.id &&
                     !block.isBreak &&
+                    !block.isExternal &&
                     block.duration.inMinutes > 0,
               )
               .toList()
@@ -199,6 +200,7 @@ class ScheduleQualityAnalyzer {
                 (block) =>
                     block.taskId == task.id &&
                     !block.isBreak &&
+                    !block.isExternal &&
                     block.duration.inMinutes > 0 &&
                     block.startTime.isBefore(availableEnd) &&
                     block.endTime.isAfter(availableStart),
@@ -286,6 +288,7 @@ class ScheduleQualityAnalyzer {
       final taskBlocks = scheduledBlocks.where((block) {
         return block.taskId == task.id &&
             !block.isBreak &&
+            !block.isExternal &&
             block.duration.inMinutes > 0 &&
             block.startTime.isBefore(availableEnd) &&
             block.endTime.isAfter(availableStart);
@@ -510,7 +513,9 @@ class ScheduleQualityAnalyzer {
       return (100 - longTaskSequences * 20).clamp(0, 100);
     }
 
-    final workBlocks = relevantBlocks.where((block) => !block.isBreak).toList();
+    final workBlocks = relevantBlocks
+        .where((block) => !block.isBreak && !block.isExternal)
+        .toList();
 
     if (workBlocks.isEmpty || hasBreaks) {
       return 100;
@@ -610,7 +615,7 @@ class ScheduleQualityAnalyzer {
     final clippedBlocks = <(DateTime, DateTime)>[];
 
     for (final block in scheduledBlocks) {
-      if (block.isBreak || block.duration.inMinutes <= 0) {
+      if (block.isBreak || block.isExternal || block.duration.inMinutes <= 0) {
         continue;
       }
 
