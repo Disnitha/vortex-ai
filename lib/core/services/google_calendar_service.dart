@@ -9,6 +9,26 @@ import 'package:hive_flutter/hive_flutter.dart';
 import '../../models/google_calendar_event.dart';
 import 'google_calendar_cache.dart';
 
+@visibleForTesting
+class GoogleCalendarSyncPage {
+  const GoogleCalendarSyncPage({
+    required this.events,
+    this.deletedEventIds = const {},
+    this.nextPageToken,
+    this.nextSyncToken,
+  });
+
+  final List<GoogleCalendarEvent> events;
+  final Set<String> deletedEventIds;
+  final String? nextPageToken;
+  final String? nextSyncToken;
+}
+
+@visibleForTesting
+class GoogleCalendarSyncTokenExpiredException implements Exception {
+  const GoogleCalendarSyncTokenExpiredException();
+}
+
 class GoogleCalendarService extends ChangeNotifier {
   GoogleCalendarService._();
 
@@ -45,6 +65,7 @@ class GoogleCalendarService extends ChangeNotifier {
 
   String? _errorMessage;
   DateTime? _lastSyncAt;
+  String? _syncToken;
 
   bool get isInitialized => _initialized;
   bool get isInitializing => _initializing;
@@ -56,6 +77,7 @@ class GoogleCalendarService extends ChangeNotifier {
   String? get accountEmail => _currentUser?.email;
   String? get errorMessage => _errorMessage;
   DateTime? get lastSyncAt => _lastSyncAt;
+  String? get syncToken => _syncToken;
 
   List<GoogleCalendarEvent> get events => List.unmodifiable(_events);
 
@@ -67,7 +89,6 @@ class GoogleCalendarService extends ChangeNotifier {
   Future<void> initialize() async {
     if (_initialized) return;
 
-    // If initialization is already running, wait for that same operation.
     final existingInitialization = _initializationCompleter;
 
     if (existingInitialization != null) {
@@ -103,7 +124,6 @@ class GoogleCalendarService extends ChangeNotifier {
 
       _initialized = true;
 
-      // Restore a previously signed-in account when supported.
       unawaited(_googleSignIn.attemptLightweightAuthentication());
     } catch (error) {
       _errorMessage = error.toString();
@@ -156,6 +176,7 @@ class GoogleCalendarService extends ChangeNotifier {
 
     _events = snapshot.events;
     _lastSyncAt = snapshot.lastSyncAt;
+    _syncToken = snapshot.syncToken;
   }
 
   Future<void> connectAndSync() async {
@@ -213,12 +234,42 @@ class GoogleCalendarService extends ChangeNotifier {
   ) async {
     await _runSync(() async {
       final fetchedEvents = await fetchEvents();
-      await _saveCacheSnapshot(fetchedEvents);
+
+      await _saveCacheSnapshot(fetchedEvents, syncToken: _syncToken);
+    });
+  }
+
+  @visibleForTesting
+  Future<void> refreshIncrementallyWith({
+    required Future<List<GoogleCalendarSyncPage>> Function(String syncToken)
+    fetchIncremental,
+    required Future<List<GoogleCalendarSyncPage>> Function() fetchFull,
+  }) async {
+    await _runSync(() async {
+      final previousToken = _syncToken;
+
+      if (previousToken == null) {
+        final pages = await fetchFull();
+        await _commitFullSyncPages(pages);
+        return;
+      }
+
+      try {
+        final pages = await fetchIncremental(previousToken);
+        await _commitIncrementalPages(pages);
+      } on GoogleCalendarSyncTokenExpiredException {
+        final pages = await fetchFull();
+        await _commitFullSyncPages(pages);
+      } catch (error) {
+        if (!_isSyncTokenExpired(error)) rethrow;
+
+        final pages = await fetchFull();
+        await _commitFullSyncPages(pages);
+      }
     });
   }
 
   Future<void> _runSync(Future<void> Function() operation) async {
-    // Queue this request behind any previously requested sync.
     final previousSync = _syncQueue;
     final completer = Completer<void>();
 
@@ -261,76 +312,188 @@ class GoogleCalendarService extends ChangeNotifier {
 
     try {
       final calendarApi = CalendarApi(client);
+      final previousToken = _syncToken;
 
-      final now = DateTime.now();
-      final timeMin = now.subtract(const Duration(days: 30));
-      final timeMax = now.add(const Duration(days: 365));
-
-      final fetchedEvents = <GoogleCalendarEvent>[];
-
-      String? pageToken;
-
-      do {
-        final response = await calendarApi.events.list(
-          'primary',
-          timeMin: timeMin.toUtc(),
-          timeMax: timeMax.toUtc(),
-          singleEvents: true,
-          orderBy: 'startTime',
-          showDeleted: true,
-          maxResults: 2500,
-          pageToken: pageToken,
+      try {
+        final pages = await _fetchCalendarPages(
+          calendarApi,
+          syncToken: previousToken,
         );
 
-        for (final event in response.items ?? <Event>[]) {
-          if (event.id == null || event.status == 'cancelled') {
-            continue;
-          }
-
-          final start = _eventDateTime(event.start);
-          final end = _eventDateTime(event.end);
-
-          if (start == null || end == null || !end.isAfter(start)) {
-            continue;
-          }
-
-          fetchedEvents.add(
-            GoogleCalendarEvent(
-              id: event.id!,
-              title: event.summary ?? '(No title)',
-              start: start,
-              end: end,
-              isAllDay: event.start?.date != null,
-              description: event.description ?? '',
-              location: event.location ?? '',
-              htmlLink: event.htmlLink ?? '',
-            ),
-          );
+        if (previousToken == null) {
+          await _commitFullSyncPages(pages);
+        } else {
+          await _commitIncrementalPages(pages);
+        }
+      } catch (error) {
+        if (previousToken == null || !_isSyncTokenExpired(error)) {
+          rethrow;
         }
 
-        pageToken = response.nextPageToken;
-      } while (pageToken != null);
-
-      await _saveCacheSnapshot(fetchedEvents);
+        // The old cache remains active while the replacement full sync runs.
+        final fullPages = await _fetchCalendarPages(calendarApi);
+        await _commitFullSyncPages(fullPages);
+      }
     } finally {
       client.close();
     }
   }
 
-  Future<void> _saveCacheSnapshot(
-    List<GoogleCalendarEvent> fetchedEvents,
+  Future<List<GoogleCalendarSyncPage>> _fetchCalendarPages(
+    CalendarApi calendarApi, {
+    String? syncToken,
+  }) async {
+    final pages = <GoogleCalendarSyncPage>[];
+    String? pageToken;
+
+    do {
+      final response = await calendarApi.events.list(
+        'primary',
+        maxResults: 2500,
+        pageToken: pageToken,
+        showDeleted: true,
+        singleEvents: true,
+        syncToken: syncToken,
+      );
+
+      final changedEvents = <GoogleCalendarEvent>[];
+      final deletedEventIds = <String>{};
+
+      for (final event in response.items ?? <Event>[]) {
+        final id = event.id;
+        if (id == null) continue;
+
+        if (event.status == 'cancelled') {
+          deletedEventIds.add(id);
+          continue;
+        }
+
+        final start = _eventDateTime(event.start);
+        final end = _eventDateTime(event.end);
+
+        if (start == null || end == null || !end.isAfter(start)) {
+          continue;
+        }
+
+        changedEvents.add(
+          GoogleCalendarEvent(
+            id: id,
+            title: event.summary ?? '(No title)',
+            start: start,
+            end: end,
+            isAllDay: event.start?.date != null,
+            description: event.description ?? '',
+            location: event.location ?? '',
+            htmlLink: event.htmlLink ?? '',
+          ),
+        );
+      }
+
+      pages.add(
+        GoogleCalendarSyncPage(
+          events: changedEvents,
+          deletedEventIds: deletedEventIds,
+          nextPageToken: response.nextPageToken,
+          nextSyncToken: response.nextSyncToken,
+        ),
+      );
+
+      pageToken = response.nextPageToken;
+    } while (pageToken != null);
+
+    return pages;
+  }
+
+  String _requireNextSyncToken(List<GoogleCalendarSyncPage> pages) {
+    if (pages.isEmpty) {
+      throw StateError('Google Calendar returned no sync pages.');
+    }
+
+    final token = pages.last.nextSyncToken;
+
+    if (token == null || token.isEmpty) {
+      throw StateError('Google Calendar did not return a next sync token.');
+    }
+
+    return token;
+  }
+
+  Future<void> _commitFullSyncPages(List<GoogleCalendarSyncPage> pages) async {
+    final nextToken = _requireNextSyncToken(pages);
+    final eventsById = <String, GoogleCalendarEvent>{};
+
+    for (final page in pages) {
+      for (final event in page.events) {
+        eventsById[event.id] = event;
+      }
+    }
+
+    await _saveCacheSnapshot(eventsById.values.toList(), syncToken: nextToken);
+  }
+
+  Future<void> _commitIncrementalPages(
+    List<GoogleCalendarSyncPage> pages,
   ) async {
+    final nextToken = _requireNextSyncToken(pages);
+
+    final changedEventsById = <String, GoogleCalendarEvent>{};
+    final deletedEventIds = <String>{};
+
+    for (final page in pages) {
+      for (final event in page.events) {
+        changedEventsById[event.id] = event;
+      }
+
+      deletedEventIds.addAll(page.deletedEventIds);
+    }
+
     final cache = _calendarCache;
 
     if (cache == null) {
       throw StateError('Google Calendar cache is unavailable.');
     }
 
-    final snapshot = await cache.saveSnapshot(fetchedEvents);
+    final snapshot = await cache.saveIncrementalSnapshot(
+      changedEvents: changedEventsById.values.toList(),
+      deletedEventIds: deletedEventIds,
+      syncToken: nextToken,
+    );
 
-    // Update in-memory state only after the cache snapshot is committed.
+    _applyCacheSnapshot(snapshot);
+  }
+
+  Future<void> _saveCacheSnapshot(
+    List<GoogleCalendarEvent> fetchedEvents, {
+    required String? syncToken,
+  }) async {
+    final cache = _calendarCache;
+
+    if (cache == null) {
+      throw StateError('Google Calendar cache is unavailable.');
+    }
+
+    final snapshot = await cache.saveSnapshot(
+      fetchedEvents,
+      syncToken: syncToken,
+    );
+
+    _applyCacheSnapshot(snapshot);
+  }
+
+  void _applyCacheSnapshot(GoogleCalendarCacheSnapshot snapshot) {
     _events = snapshot.events;
     _lastSyncAt = snapshot.lastSyncAt;
+    _syncToken = snapshot.syncToken;
+  }
+
+  bool _isSyncTokenExpired(Object error) {
+    // Avoid depending on a transitive googleapis error-type import.
+    // DetailedApiRequestError exposes its HTTP status through `status`.
+    try {
+      return (error as dynamic).status == 410;
+    } catch (_) {
+      return false;
+    }
   }
 
   DateTime? _eventDateTime(EventDateTime? value) {
@@ -360,7 +523,7 @@ class GoogleCalendarService extends ChangeNotifier {
       _errorMessage = error.toString();
     }
 
-    // Deliberately retain cached events and last successful sync time.
+    // Deliberately retain cached events, sync token, and last successful sync.
     notifyListeners();
   }
 

@@ -6,10 +6,12 @@ class GoogleCalendarCacheSnapshot {
   const GoogleCalendarCacheSnapshot({
     required this.events,
     required this.lastSyncAt,
+    this.syncToken,
   });
 
   final List<GoogleCalendarEvent> events;
   final DateTime? lastSyncAt;
+  final String? syncToken;
 }
 
 class GoogleCalendarCache {
@@ -19,7 +21,6 @@ class GoogleCalendarCache {
   static const String _snapshotPrefix = '__calendar_snapshot__:';
 
   final Future<void> Function(Map<dynamic, Map> records)? _writeRecords;
-
   final Future<void> Function(String key, Map<String, dynamic> metadata)?
   _writeMetadata;
 
@@ -70,6 +71,7 @@ class GoogleCalendarCache {
     return GoogleCalendarCacheSnapshot(
       events: events,
       lastSyncAt: _parseLastSync(metadata),
+      syncToken: _parseSyncToken(metadata),
     );
   }
 
@@ -77,7 +79,6 @@ class GoogleCalendarCache {
     Map<dynamic, dynamic>? metadata,
   ) {
     final rawIds = metadata?['eventIds'];
-
     final Set<dynamic>? eventIds = rawIds is List ? rawIds.toSet() : null;
 
     final events = <GoogleCalendarEvent>[];
@@ -120,14 +121,20 @@ class GoogleCalendarCache {
     return DateTime.tryParse(value);
   }
 
+  String? _parseSyncToken(Map<dynamic, dynamic>? metadata) {
+    final value = metadata?['syncToken'];
+
+    return value is String && value.isNotEmpty ? value : null;
+  }
+
   Future<GoogleCalendarCacheSnapshot> saveSnapshot(
-    List<GoogleCalendarEvent> fetchedEvents,
-  ) async {
+    List<GoogleCalendarEvent> fetchedEvents, {
+    String? syncToken,
+  }) async {
     if (!_box.isOpen) {
       throw StateError('Google Calendar cache is unavailable.');
     }
 
-    // Deduplicate by event ID. The last occurrence wins.
     final eventsById = <String, GoogleCalendarEvent>{};
 
     for (final event in fetchedEvents) {
@@ -138,15 +145,12 @@ class GoogleCalendarCache {
       ..sort((a, b) => a.start.compareTo(b.start));
 
     final snapshotId = _createSnapshotId();
-
     final records = <dynamic, Map>{};
 
     for (final event in sortedEvents) {
       records['$_snapshotPrefix$snapshotId:${event.id}'] = event.toMap();
     }
 
-    // Save the entire new snapshot under new keys.
-    // The previous active snapshot remains untouched.
     if (records.isNotEmpty) {
       final writer = _writeRecords;
 
@@ -159,12 +163,12 @@ class GoogleCalendarCache {
 
     final syncTime = DateTime.now();
 
-    // Switch the active snapshot only after all event records are written.
     final metadata = <String, dynamic>{
-      'version': 2,
+      'version': 3,
       'snapshotId': snapshotId,
       'eventIds': sortedEvents.map((event) => event.id).toList(),
       'lastSyncAt': syncTime.toIso8601String(),
+      'syncToken': syncToken,
     };
 
     final metadataWriter = _writeMetadata;
@@ -175,7 +179,8 @@ class GoogleCalendarCache {
       await _box.put(metadataKey, metadata);
     }
 
-    // The new snapshot is now active. Cleanup is best-effort.
+    // The new snapshot and token are committed together.
+    // Cleanup is best-effort after the metadata pointer is updated.
     try {
       final activeKeys = records.keys.toSet();
 
@@ -193,14 +198,41 @@ class GoogleCalendarCache {
     return GoogleCalendarCacheSnapshot(
       events: sortedEvents,
       lastSyncAt: syncTime,
+      syncToken: syncToken,
     );
+  }
+
+  Future<GoogleCalendarCacheSnapshot> saveIncrementalSnapshot({
+    required List<GoogleCalendarEvent> changedEvents,
+    required Set<String> deletedEventIds,
+    required String syncToken,
+  }) async {
+    if (syncToken.isEmpty) {
+      throw ArgumentError.value(syncToken, 'syncToken', 'Must not be empty.');
+    }
+
+    final previousSnapshot = load();
+
+    final eventsById = <String, GoogleCalendarEvent>{
+      for (final event in previousSnapshot.events) event.id: event,
+    };
+
+    for (final event in changedEvents) {
+      eventsById[event.id] = event;
+    }
+
+    // Deletions take precedence if an ID appears in both collections.
+    for (final id in deletedEventIds) {
+      eventsById.remove(id);
+    }
+
+    return saveSnapshot(eventsById.values.toList(), syncToken: syncToken);
   }
 
   String _createSnapshotId() {
     while (true) {
       final timestamp = DateTime.now().microsecondsSinceEpoch;
       final sequence = _snapshotSequence++;
-
       final id = '${timestamp}_$sequence';
 
       final alreadyExists = _box.keys.any(
