@@ -12,6 +12,13 @@ import 'google_calendar_cache.dart';
 class GoogleCalendarService extends ChangeNotifier {
   GoogleCalendarService._();
 
+  @visibleForTesting
+  GoogleCalendarService.forTesting({required GoogleCalendarCache cache})
+    : _calendarCache = cache,
+      _initialized = true {
+    _loadCachedEvents();
+  }
+
   static final GoogleCalendarService instance = GoogleCalendarService._();
 
   static const String _webClientId =
@@ -197,6 +204,16 @@ class GoogleCalendarService extends ChangeNotifier {
       _hasCalendarAccess = true;
 
       await _fetchAndCacheEvents(authorization);
+    });
+  }
+
+  @visibleForTesting
+  Future<void> refreshWith(
+    Future<List<GoogleCalendarEvent>> Function() fetchEvents,
+  ) async {
+    await _runSync(() async {
+      final fetchedEvents = await fetchEvents();
+      await _saveCacheSnapshot(fetchedEvents);
     });
   }
 

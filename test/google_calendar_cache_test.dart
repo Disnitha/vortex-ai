@@ -217,5 +217,77 @@ void main() {
       expect(restored.events, hasLength(1));
       expect(restored.events.single.id, 'active-event');
     });
+    test('preserves previous snapshot when event-record write fails', () async {
+      final previousEvent = GoogleCalendarEvent(
+        id: 'previous-event',
+        title: 'Previous event',
+        start: DateTime(2026, 12, 20, 9),
+        end: DateTime(2026, 12, 20, 10),
+        isAllDay: false,
+      );
+
+      final replacementEvent = GoogleCalendarEvent(
+        id: 'replacement-event',
+        title: 'Replacement event',
+        start: DateTime(2026, 12, 20, 11),
+        end: DateTime(2026, 12, 20, 12),
+        isAllDay: false,
+      );
+
+      await GoogleCalendarCache(box).saveSnapshot([previousEvent]);
+
+      final failingCache = GoogleCalendarCache(
+        box,
+        writeRecords: (records) async {
+          await box.putAll(records);
+          throw StateError('Simulated event-record write failure');
+        },
+      );
+
+      await expectLater(
+        failingCache.saveSnapshot([replacementEvent]),
+        throwsA(isA<StateError>()),
+      );
+
+      final restored = GoogleCalendarCache(box).load();
+
+      expect(restored.events.map((event) => event.id), [previousEvent.id]);
+    });
+
+    test('preserves previous snapshot when metadata update fails', () async {
+      final previousEvent = GoogleCalendarEvent(
+        id: 'previous-event',
+        title: 'Previous event',
+        start: DateTime(2026, 12, 20, 9),
+        end: DateTime(2026, 12, 20, 10),
+        isAllDay: false,
+      );
+
+      final replacementEvent = GoogleCalendarEvent(
+        id: 'replacement-event',
+        title: 'Replacement event',
+        start: DateTime(2026, 12, 20, 11),
+        end: DateTime(2026, 12, 20, 12),
+        isAllDay: false,
+      );
+
+      await GoogleCalendarCache(box).saveSnapshot([previousEvent]);
+
+      final failingCache = GoogleCalendarCache(
+        box,
+        writeMetadata: (key, metadata) async {
+          throw StateError('Simulated metadata write failure');
+        },
+      );
+
+      await expectLater(
+        failingCache.saveSnapshot([replacementEvent]),
+        throwsA(isA<StateError>()),
+      );
+
+      final restored = GoogleCalendarCache(box).load();
+
+      expect(restored.events.map((event) => event.id), [previousEvent.id]);
+    });
   });
 }

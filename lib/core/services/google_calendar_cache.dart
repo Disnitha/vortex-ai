@@ -13,10 +13,15 @@ class GoogleCalendarCacheSnapshot {
 }
 
 class GoogleCalendarCache {
-  GoogleCalendarCache(this._box);
+  GoogleCalendarCache(this._box, {this._writeRecords, this._writeMetadata});
 
   static const String metadataKey = '__calendar_cache_metadata__';
   static const String _snapshotPrefix = '__calendar_snapshot__:';
+
+  final Future<void> Function(Map<dynamic, Map> records)? _writeRecords;
+
+  final Future<void> Function(String key, Map<String, dynamic> metadata)?
+  _writeMetadata;
 
   static int _snapshotSequence = 0;
 
@@ -143,18 +148,32 @@ class GoogleCalendarCache {
     // Save the entire new snapshot under new keys.
     // The previous active snapshot remains untouched.
     if (records.isNotEmpty) {
-      await _box.putAll(records);
+      final writer = _writeRecords;
+
+      if (writer != null) {
+        await writer(records);
+      } else {
+        await _box.putAll(records);
+      }
     }
 
     final syncTime = DateTime.now();
 
     // Switch the active snapshot only after all event records are written.
-    await _box.put(metadataKey, {
+    final metadata = <String, dynamic>{
       'version': 2,
       'snapshotId': snapshotId,
       'eventIds': sortedEvents.map((event) => event.id).toList(),
       'lastSyncAt': syncTime.toIso8601String(),
-    });
+    };
+
+    final metadataWriter = _writeMetadata;
+
+    if (metadataWriter != null) {
+      await metadataWriter(metadataKey, metadata);
+    } else {
+      await _box.put(metadataKey, metadata);
+    }
 
     // The new snapshot is now active. Cleanup is best-effort.
     try {
