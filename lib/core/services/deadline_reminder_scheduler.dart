@@ -28,7 +28,9 @@ class DeadlineReminderScheduler {
     bool? isWeb,
   }) : _clock = clock ?? DateTime.now,
        _isWeb = isWeb ?? kIsWeb;
+
   final bool _isWeb;
+
   static final DeadlineReminderScheduler instance = DeadlineReminderScheduler(
     settingsStore: NotificationSettingsRepository.instance,
     scheduleNotification:
@@ -64,6 +66,22 @@ class DeadlineReminderScheduler {
 
   final DateTime Function() _clock;
 
+  Future<void> _operationQueue = Future<void>.value();
+
+  Future<T> _enqueueOperation<T>(Future<T> Function() operation) {
+    final result = _operationQueue.then((_) => operation());
+
+    _operationQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Deadline reminder operation failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      },
+    );
+
+    return result;
+  }
+
   int notificationIdForTask(String taskId) {
     // Stable FNV-1a hash. Unlike String.hashCode, this remains
     // deterministic across application launches.
@@ -77,10 +95,17 @@ class DeadlineReminderScheduler {
     return hash & 0x7fffffff;
   }
 
-  Future<void> syncTask(Task task) async {
-    if (_isWeb) return;
+  Future<void> syncTask(Task task) {
+    if (_isWeb) return Future<void>.value();
+
+    return _enqueueOperation(() => _syncTask(task, settingsStore.settings));
+  }
+
+  Future<void> _syncTask(
+    Task task,
+    NotificationReminderSettings settings,
+  ) async {
     final id = notificationIdForTask(task.id);
-    final settings = settingsStore.settings;
 
     if (!_isEligible(task, settings)) {
       await cancelNotification(id);
@@ -107,24 +132,34 @@ class DeadlineReminderScheduler {
     );
   }
 
-  Future<void> cancelTask(String taskId) async {
-    if (_isWeb) return;
-    await cancelNotification(notificationIdForTask(taskId));
+  Future<void> cancelTask(String taskId) {
+    if (_isWeb) return Future<void>.value();
+
+    return _enqueueOperation(
+      () => cancelNotification(notificationIdForTask(taskId)),
+    );
   }
 
-  Future<void> syncTasks(Iterable<Task> tasks) async {
-    if (_isWeb) return;
+  Future<void> syncTasks(Iterable<Task> tasks) {
+    if (_isWeb) return Future<void>.value();
+
+    // Snapshot the iterable before waiting in the operation queue.
     final taskList = tasks.toList(growable: false);
+
+    return _enqueueOperation(() => _syncTasks(taskList));
+  }
+
+  Future<void> _syncTasks(List<Task> taskList) async {
+    // Use one settings snapshot for the entire synchronization.
+    final settings = settingsStore.settings;
     final expectedNotificationIds = <int>{};
 
     for (final task in taskList) {
       final id = notificationIdForTask(task.id);
 
-      if (_isEligible(task, settingsStore.settings)) {
+      if (_isEligible(task, settings)) {
         final reminderTime = task.deadline!.subtract(
-          Duration(
-            minutes: settingsStore.settings.deadlineReminderMinutesBefore,
-          ),
+          Duration(minutes: settings.deadlineReminderMinutesBefore),
         );
 
         if (reminderTime.isAfter(_clock())) {
@@ -133,7 +168,7 @@ class DeadlineReminderScheduler {
       }
 
       try {
-        await syncTask(task);
+        await _syncTask(task, settings);
       } catch (error, stackTrace) {
         debugPrint(
           'Deadline reminder synchronization failed for '
