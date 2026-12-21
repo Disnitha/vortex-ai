@@ -59,6 +59,8 @@ class ScheduleStartReminderScheduler {
   final DateTime Function() _clock;
   final bool _isWeb;
 
+  Future<void> _operationQueue = Future<void>.value();
+
   bool _isEligibleTask(Task? task) {
     if (task == null) return false;
 
@@ -82,9 +84,32 @@ class ScheduleStartReminderScheduler {
     return hash & NotificationService.maximumNotificationId;
   }
 
-  Future<void> syncSchedules(Iterable<ScheduledTask> blocks) async {
-    if (_isWeb) return;
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final result = _operationQueue.then((_) => operation());
 
+    // Keep the queue usable even if an unexpected operation error occurs.
+    _operationQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Schedule-start reminder operation failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      },
+    );
+
+    // Preserve the original operation's result for callers that await it.
+    return result;
+  }
+
+  Future<void> syncSchedules(Iterable<ScheduledTask> blocks) {
+    if (_isWeb) return Future<void>.value();
+
+    // Capture the input immediately, before this operation waits in the queue.
+    final snapshot = List<ScheduledTask>.unmodifiable(blocks);
+
+    return _enqueue(() => _syncSchedules(snapshot));
+  }
+
+  Future<void> _syncSchedules(List<ScheduledTask> blocks) async {
     final settings = _settingsStore.settings;
     final now = _clock();
     final expectedIds = <int>{};
@@ -145,14 +170,16 @@ class ScheduleStartReminderScheduler {
     }
   }
 
-  Future<void> cancelSchedule(String scheduleBlockId) async {
-    if (_isWeb) return;
+  Future<void> cancelSchedule(String scheduleBlockId) {
+    if (_isWeb) return Future<void>.value();
 
-    try {
-      await _cancelNotification(notificationIdFor(scheduleBlockId));
-    } catch (error, stackTrace) {
-      debugPrint('Failed to cancel schedule-start reminder: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
+    return _enqueue(() async {
+      try {
+        await _cancelNotification(notificationIdFor(scheduleBlockId));
+      } catch (error, stackTrace) {
+        debugPrint('Failed to cancel schedule-start reminder: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    });
   }
 }
