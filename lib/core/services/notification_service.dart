@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:flutter/foundation.dart';
 
 /// Platform-independent interface so notification scheduling can be tested
 /// without invoking the native notification plugin.
@@ -209,6 +210,7 @@ class NotificationService {
   static const int maximumNotificationId = 0x7fffffff;
 
   Future<void>? _initializationFuture;
+  Future<void> _operationQueue = Future<void>.value();
 
   final NotificationClient _client;
   final DateTime Function() _clock;
@@ -246,13 +248,28 @@ class NotificationService {
     return _client.requestPermission();
   }
 
+  Future<T> _enqueueOperation<T>(Future<T> Function() operation) {
+    final result = _operationQueue.then((_) => operation());
+
+    // Recover the queue after failures so later operations can still run.
+    _operationQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Notification operation failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      },
+    );
+
+    return result;
+  }
+
   Future<void> scheduleNotification({
     required int id,
     required String title,
     required String body,
     required DateTime scheduledAt,
     String? payload,
-  }) async {
+  }) {
     _validateNotification(id: id, title: title, body: body);
 
     if (!scheduledAt.isAfter(_clock())) {
@@ -263,31 +280,40 @@ class NotificationService {
       );
     }
 
-    await initialize();
+    return _enqueueOperation(() async {
+      await initialize();
 
-    await _client.schedule(
-      id: id,
-      title: title.trim(),
-      body: body.trim(),
-      scheduledAt: scheduledAt,
-      payload: payload,
-    );
+      await _client.schedule(
+        id: id,
+        title: title.trim(),
+        body: body.trim(),
+        scheduledAt: scheduledAt,
+        payload: payload,
+      );
+    });
   }
 
-  Future<void> cancelNotification(int id) async {
+  Future<void> cancelNotification(int id) {
     _validateId(id);
-    await initialize();
-    await _client.cancel(id);
+
+    return _enqueueOperation(() async {
+      await initialize();
+      await _client.cancel(id);
+    });
   }
 
-  Future<void> cancelAllNotifications() async {
-    await initialize();
-    await _client.cancelAll();
+  Future<void> cancelAllNotifications() {
+    return _enqueueOperation(() async {
+      await initialize();
+      await _client.cancelAll();
+    });
   }
 
-  Future<List<PendingNotificationInfo>> getPendingNotifications() async {
-    await initialize();
-    return _client.pendingNotifications();
+  Future<List<PendingNotificationInfo>> getPendingNotifications() {
+    return _enqueueOperation(() async {
+      await initialize();
+      return _client.pendingNotifications();
+    });
   }
 
   Future<void> scheduleDailyNotification({
@@ -322,24 +348,26 @@ class NotificationService {
       );
     }
 
-    await initialize();
+    await _enqueueOperation(() async {
+      await initialize();
 
-    if (_client is! DailyNotificationClient) {
-      throw UnsupportedError(
-        'The notification client does not support daily notifications.',
+      if (_client is! DailyNotificationClient) {
+        throw UnsupportedError(
+          'The notification client does not support daily notifications.',
+        );
+      }
+
+      final dailyClient = _client as DailyNotificationClient;
+
+      await dailyClient.scheduleDaily(
+        id: id,
+        title: title.trim(),
+        body: body.trim(),
+        hour: hour,
+        minute: minute,
+        payload: payload,
       );
-    }
-
-    final dailyClient = _client as DailyNotificationClient;
-
-    await dailyClient.scheduleDaily(
-      id: id,
-      title: title,
-      body: body,
-      hour: hour,
-      minute: minute,
-      payload: payload,
-    );
+    });
   }
 
   void _validateNotification({
