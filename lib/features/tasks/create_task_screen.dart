@@ -99,7 +99,8 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
     final existingTask = widget.task;
 
     if (existingTask != null) {
-      final updatedTask = existingTask.copyWith(
+      await TaskRepository.instance.updateTaskFields(
+        taskId: existingTask.id,
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim().isEmpty
             ? null
@@ -111,8 +112,6 @@ class _CreateTaskScreenState extends State<CreateTaskScreen> {
         estimatedMinutes: _estimatedMinutes,
         category: _category,
       );
-
-      await TaskRepository.instance.updateTask(updatedTask);
     } else {
       final task = Task(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
