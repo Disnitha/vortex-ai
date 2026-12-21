@@ -235,5 +235,150 @@ void main() {
         expect(taskRepository.tasks.any((item) => item.id == task.id), isFalse);
       },
     );
+    test(
+      'preserves the future schedule when saving a completed status fails',
+      () async {
+        final task = createTask('complete_save_failure');
+
+        await taskRepository.addTask(task);
+        await addFutureBlock(task.id);
+
+        await Hive.box('tasks').close();
+
+        await expectLater(
+          taskRepository.completeTask(task.id),
+          throwsA(anything),
+        );
+
+        // Reopen Hive so the test suite can continue using the repository.
+        final taskBox = await Hive.openBox('tasks');
+
+        final storedTask = Task.fromMap(
+          Map<String, dynamic>.from(taskBox.get(task.id) as Map),
+        );
+
+        expect(storedTask.status, TaskStatus.pending);
+
+        expect(
+          taskRepository.tasks.firstWhere((item) => item.id == task.id).status,
+          TaskStatus.pending,
+        );
+
+        final blocks = scheduleRepository.getScheduledTasksForDate(
+          DateTime.now().add(const Duration(days: 1)),
+        );
+
+        expect(blocks.any((block) => block.taskId == task.id), isTrue);
+      },
+    );
+    test('rolls back the task status when schedule cleanup fails', () async {
+      final task = createTask('cleanup_failure_rollback');
+
+      await taskRepository.addTask(task);
+      await addFutureBlock(task.id);
+
+      // Force schedule cleanup to fail.
+      await Hive.box('scheduled_tasks').close();
+
+      try {
+        await expectLater(
+          taskRepository.completeTask(task.id),
+          throwsA(anything),
+        );
+      } finally {
+        // Reopen the box so the remaining tests can continue.
+        await Hive.openBox('scheduled_tasks');
+      }
+
+      final storedTask = Task.fromMap(
+        Map<String, dynamic>.from(Hive.box('tasks').get(task.id) as Map),
+      );
+
+      expect(storedTask.status, TaskStatus.pending);
+
+      expect(
+        taskRepository.tasks.firstWhere((item) => item.id == task.id).status,
+        TaskStatus.pending,
+      );
+
+      final blocks = scheduleRepository.getScheduledTasksForDate(
+        DateTime.now().add(const Duration(days: 1)),
+      );
+
+      expect(blocks.any((block) => block.taskId == task.id), isTrue);
+    });
+    test(
+      'preserves scheduled blocks when deleting a task from Hive fails',
+      () async {
+        final task = createTask('delete_task_save_failure');
+
+        await taskRepository.addTask(task);
+        await addFutureBlock(task.id);
+
+        await Hive.box('tasks').close();
+
+        try {
+          await expectLater(
+            taskRepository.removeTask(task.id),
+            throwsA(anything),
+          );
+        } finally {
+          await Hive.openBox('tasks');
+        }
+
+        expect(taskRepository.tasks.any((item) => item.id == task.id), isTrue);
+
+        final storedTask = Task.fromMap(
+          Map<String, dynamic>.from(Hive.box('tasks').get(task.id) as Map),
+        );
+
+        expect(storedTask.id, task.id);
+
+        final blocks = scheduleRepository.getScheduledTasksForDate(
+          DateTime.now().add(const Duration(days: 1)),
+        );
+
+        expect(blocks.any((block) => block.taskId == task.id), isTrue);
+      },
+    );
+    test(
+      'restores the task when schedule cleanup fails during deletion',
+      () async {
+        final task = createTask('delete_schedule_cleanup_failure');
+
+        await taskRepository.addTask(task);
+        await addFutureBlock(task.id);
+
+        // Force schedule cleanup to fail.
+        await Hive.box('scheduled_tasks').close();
+
+        try {
+          await expectLater(
+            taskRepository.removeTask(task.id),
+            throwsA(anything),
+          );
+        } finally {
+          // Reopen the box so the remaining tests can continue.
+          await Hive.openBox('scheduled_tasks');
+        }
+
+        // The task must remain in memory.
+        expect(taskRepository.tasks.any((item) => item.id == task.id), isTrue);
+
+        // The task must be restored in Hive.
+        final storedTask = Task.fromMap(
+          Map<String, dynamic>.from(Hive.box('tasks').get(task.id) as Map),
+        );
+
+        expect(storedTask.id, task.id);
+
+        // Its scheduled blocks must remain intact.
+        final blocks = scheduleRepository.getScheduledTasksForDate(
+          DateTime.now().add(const Duration(days: 1)),
+        );
+
+        expect(blocks.any((block) => block.taskId == task.id), isTrue);
+      },
+    );
   });
 }

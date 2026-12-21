@@ -102,19 +102,38 @@ class TaskRepository extends ChangeNotifier {
   }
 
   Future<void> removeTask(String taskId) async {
-    await ScheduleRepository.instance.removeScheduledTasksForTask(taskId);
+    final taskIndex = _tasks.indexWhere((task) => task.id == taskId);
+    final task = taskIndex == -1 ? null : _tasks[taskIndex];
 
     final box = Hive.box(_boxName);
+
+    // Delete the task from Hive before touching its scheduled blocks.
     await box.delete(taskId);
 
-    // Remove the task from the in-memory repository.
-    _tasks.removeWhere((task) => task.id == taskId);
-
     try {
-      await _cancelDeadlineReminder(taskId);
-    } finally {
-      notifyListeners();
+      await ScheduleRepository.instance.removeScheduledTasksForTask(taskId);
+    } catch (error, stackTrace) {
+      // Restore the task if schedule cleanup fails.
+      if (task != null) {
+        try {
+          await _saveTask(task);
+        } catch (rollbackError, rollbackStackTrace) {
+          debugPrint(
+            'Could not restore deleted task $taskId: '
+            '$rollbackError\n$rollbackStackTrace',
+          );
+        }
+      }
+
+      Error.throwWithStackTrace(error, stackTrace);
     }
+
+    // Update memory only after both persistence operations succeed.
+    _tasks.removeWhere((item) => item.id == taskId);
+
+    await _cancelDeadlineReminder(taskId);
+
+    notifyListeners();
   }
 
   // Public task status operations.
@@ -148,19 +167,38 @@ class TaskRepository extends ChangeNotifier {
 
     if (currentTask.status == status) return;
 
+    final updatedTask = currentTask.copyWith(status: status);
+
+    // Persist the status before touching the schedule.
+    await _saveTask(updatedTask);
+
     final shouldRemoveFutureBlocks =
         status == TaskStatus.completed || status == TaskStatus.missed;
 
-    if (shouldRemoveFutureBlocks) {
-      await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
-        taskId,
-      );
-    }
-    final updatedTask = currentTask.copyWith(status: status);
+    try {
+      if (shouldRemoveFutureBlocks) {
+        await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
+          taskId,
+        );
+      }
+    } catch (error, stackTrace) {
+      // Restore the original status if schedule cleanup fails.
+      try {
+        await _saveTask(currentTask);
+      } catch (rollbackError, rollbackStackTrace) {
+        debugPrint(
+          'Could not roll back task status for $taskId: '
+          '$rollbackError\n$rollbackStackTrace',
+        );
+      }
 
-    await _saveTask(updatedTask);
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+
     _tasks[index] = updatedTask;
+
     await _syncDeadlineReminder(updatedTask);
+
     notifyListeners();
   }
 
