@@ -25,6 +25,22 @@ Future<void> main() async {
 
   await TaskRepository.instance.init();
   await ScheduleRepository.instance.init();
+  ScheduleRepository.instance.configureTaskEligibilityValidator((taskId) async {
+    final taskBox = Hive.box('tasks');
+    final taskData = taskBox.get(taskId);
+
+    if (taskData is! Map) {
+      throw StateError(
+        'Cannot schedule task "$taskId": the task no longer exists.',
+      );
+    }
+
+    if (taskData['status'] == 'completed') {
+      throw StateError(
+        'Cannot schedule task "$taskId": the task is already completed.',
+      );
+    }
+  });
   await IntervalSettingsRepository.instance.init();
   await NotificationSettingsRepository.instance.init();
 

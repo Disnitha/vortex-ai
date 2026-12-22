@@ -17,6 +17,17 @@ class ScheduleRepository extends ChangeNotifier {
   bool _initialized = false;
 
   Future<void> _operationQueue = Future<void>.value();
+  Future<void> Function(String taskId)? _taskEligibilityValidator;
+
+  void configureTaskEligibilityValidator(
+    Future<void> Function(String taskId)? validator,
+  ) {
+    _taskEligibilityValidator = validator;
+  }
+
+  Future<void> _validateTaskEligibility(String taskId) async {
+    await _taskEligibilityValidator?.call(taskId);
+  }
 
   List<ScheduledTask> get scheduledTasks => List.unmodifiable(_scheduledTasks);
 
@@ -55,6 +66,8 @@ class ScheduleRepository extends ChangeNotifier {
 
   Future<void> addScheduledTask(ScheduledTask scheduledTask) {
     return _runSerialized(() async {
+      await _validateTaskEligibility(scheduledTask.taskId);
+
       final alreadyExists = _scheduledTasks.any(
         (task) => task.id == scheduledTask.id,
       );
@@ -74,11 +87,13 @@ class ScheduleRepository extends ChangeNotifier {
   }
 
   Future<void> addScheduledTasks(List<ScheduledTask> scheduledTasks) {
+    final tasksToAdd = List<ScheduledTask>.of(scheduledTasks);
+
     return _runSerialized(() async {
       final box = Hive.box(_boxName);
 
       await _addScheduledTasks(
-        scheduledTasks,
+        tasksToAdd,
         (task) => box.put(task.id, task.toMap()),
         (id) => box.delete(id),
       );
@@ -91,11 +106,13 @@ class ScheduleRepository extends ChangeNotifier {
     Future<void> Function(ScheduledTask task) writer, {
     Future<void> Function(String id)? rollbackDeleter,
   }) {
+    final tasksToAdd = List<ScheduledTask>.of(scheduledTasks);
+
     return _runSerialized(() async {
       final box = Hive.box(_boxName);
 
       await _addScheduledTasks(
-        scheduledTasks,
+        tasksToAdd,
         writer,
         rollbackDeleter ?? (id) => box.delete(id),
       );
@@ -108,6 +125,9 @@ class ScheduleRepository extends ChangeNotifier {
     Future<void> Function(String id) rollbackDeleter,
   ) async {
     if (scheduledTasks.isEmpty) return;
+    for (final task in scheduledTasks) {
+      await _validateTaskEligibility(task.taskId);
+    }
 
     final box = Hive.box(_boxName);
     final existingIds = _scheduledTasks.map((task) => task.id).toSet();
@@ -167,6 +187,8 @@ class ScheduleRepository extends ChangeNotifier {
       );
 
       if (index == -1) return;
+
+      await _validateTaskEligibility(updatedTask.taskId);
 
       await _saveScheduledTask(updatedTask);
 
