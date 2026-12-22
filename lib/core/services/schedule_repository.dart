@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
@@ -14,55 +16,73 @@ class ScheduleRepository extends ChangeNotifier {
 
   bool _initialized = false;
 
+  Future<void> _operationQueue = Future<void>.value();
+
   List<ScheduledTask> get scheduledTasks => List.unmodifiable(_scheduledTasks);
 
-  Future<void> init() async {
-    if (_initialized) {
-      return;
-    }
+  Future<T> _runSerialized<T>(Future<T> Function() operation) {
+    final result = _operationQueue.then((_) => operation());
 
-    final box = await Hive.openBox(_boxName);
-
-    _scheduledTasks.clear();
-
-    for (final value in box.values) {
-      _scheduledTasks.add(
-        ScheduledTask.fromMap(Map<String, dynamic>.from(value as Map)),
-      );
-    }
-
-    _initialized = true;
-
-    notifyListeners();
-  }
-
-  Future<void> addScheduledTask(ScheduledTask scheduledTask) async {
-    final alreadyExists = _scheduledTasks.any(
-      (task) => task.id == scheduledTask.id,
+    // Recover the queue after a failed operation while preserving the
+    // original error for the caller.
+    _operationQueue = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
     );
 
-    if (alreadyExists) {
-      throw StateError(
-        'A scheduled task with ID "${scheduledTask.id}" already exists.',
-      );
-    }
-
-    // Save first. Only update memory after Hive succeeds.
-    await _saveScheduledTask(scheduledTask);
-
-    _scheduledTasks.add(scheduledTask);
-
-    notifyListeners();
+    return result;
   }
 
-  Future<void> addScheduledTasks(List<ScheduledTask> scheduledTasks) async {
-    final box = Hive.box(_boxName);
+  Future<void> init() {
+    return _runSerialized(() async {
+      if (_initialized) return;
 
-    await _addScheduledTasks(
-      scheduledTasks,
-      (task) => box.put(task.id, task.toMap()),
-      (id) => box.delete(id),
-    );
+      final box = await Hive.openBox(_boxName);
+
+      _scheduledTasks.clear();
+
+      for (final value in box.values) {
+        _scheduledTasks.add(
+          ScheduledTask.fromMap(Map<String, dynamic>.from(value as Map)),
+        );
+      }
+
+      _initialized = true;
+
+      notifyListeners();
+    });
+  }
+
+  Future<void> addScheduledTask(ScheduledTask scheduledTask) {
+    return _runSerialized(() async {
+      final alreadyExists = _scheduledTasks.any(
+        (task) => task.id == scheduledTask.id,
+      );
+
+      if (alreadyExists || Hive.box(_boxName).containsKey(scheduledTask.id)) {
+        throw StateError(
+          'A scheduled task with ID "${scheduledTask.id}" already exists.',
+        );
+      }
+
+      await _saveScheduledTask(scheduledTask);
+
+      _scheduledTasks.add(scheduledTask);
+
+      notifyListeners();
+    });
+  }
+
+  Future<void> addScheduledTasks(List<ScheduledTask> scheduledTasks) {
+    return _runSerialized(() async {
+      final box = Hive.box(_boxName);
+
+      await _addScheduledTasks(
+        scheduledTasks,
+        (task) => box.put(task.id, task.toMap()),
+        (id) => box.delete(id),
+      );
+    });
   }
 
   @visibleForTesting
@@ -70,14 +90,16 @@ class ScheduleRepository extends ChangeNotifier {
     List<ScheduledTask> scheduledTasks,
     Future<void> Function(ScheduledTask task) writer, {
     Future<void> Function(String id)? rollbackDeleter,
-  }) async {
-    final box = Hive.box(_boxName);
+  }) {
+    return _runSerialized(() async {
+      final box = Hive.box(_boxName);
 
-    await _addScheduledTasks(
-      scheduledTasks,
-      writer,
-      rollbackDeleter ?? (id) => box.delete(id),
-    );
+      await _addScheduledTasks(
+        scheduledTasks,
+        writer,
+        rollbackDeleter ?? (id) => box.delete(id),
+      );
+    });
   }
 
   Future<void> _addScheduledTasks(
@@ -85,9 +107,7 @@ class ScheduleRepository extends ChangeNotifier {
     Future<void> Function(ScheduledTask task) writer,
     Future<void> Function(String id) rollbackDeleter,
   ) async {
-    if (scheduledTasks.isEmpty) {
-      return;
-    }
+    if (scheduledTasks.isEmpty) return;
 
     final box = Hive.box(_boxName);
     final existingIds = _scheduledTasks.map((task) => task.id).toSet();
@@ -103,17 +123,18 @@ class ScheduleRepository extends ChangeNotifier {
       }
     }
 
-    final savedIds = <String>[];
+    final attemptedIds = <String>[];
 
     try {
       for (final task in scheduledTasks) {
+        // Record before writing: a writer may persist and then throw.
+        attemptedIds.add(task.id);
         await writer(task);
-        savedIds.add(task.id);
       }
     } catch (error, stackTrace) {
       final rollbackErrors = <Object>[];
 
-      for (final id in savedIds.reversed) {
+      for (final id in attemptedIds.reversed) {
         try {
           await rollbackDeleter(id);
         } catch (rollbackError) {
@@ -139,46 +160,51 @@ class ScheduleRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateScheduledTask(ScheduledTask updatedTask) async {
-    final index = _scheduledTasks.indexWhere(
-      (task) => task.id == updatedTask.id,
-    );
+  Future<void> updateScheduledTask(ScheduledTask updatedTask) {
+    return _runSerialized(() async {
+      final index = _scheduledTasks.indexWhere(
+        (task) => task.id == updatedTask.id,
+      );
 
-    if (index == -1) {
-      return;
-    }
+      if (index == -1) return;
 
-    // Save first. Only update memory after Hive succeeds.
-    await _saveScheduledTask(updatedTask);
+      await _saveScheduledTask(updatedTask);
 
-    _scheduledTasks[index] = updatedTask;
+      _scheduledTasks[index] = updatedTask;
 
-    notifyListeners();
+      notifyListeners();
+    });
   }
 
-  Future<void> removeScheduledTask(String scheduledTaskId) async {
-    final box = Hive.box(_boxName);
+  Future<void> removeScheduledTask(String scheduledTaskId) {
+    return _runSerialized(() async {
+      final box = Hive.box(_boxName);
 
-    await box.delete(scheduledTaskId);
+      await box.delete(scheduledTaskId);
 
-    _scheduledTasks.removeWhere((task) => task.id == scheduledTaskId);
+      _scheduledTasks.removeWhere((task) => task.id == scheduledTaskId);
 
-    notifyListeners();
+      notifyListeners();
+    });
   }
 
-  Future<void> removeScheduledTasksForTask(String taskId) async {
-    final matchingTasks = _scheduledTasks
-        .where((task) => task.taskId == taskId)
-        .toList();
-    if (matchingTasks.isEmpty) {
-      return;
-    }
+  Future<void> removeScheduledTasksForTask(String taskId) {
+    return _runSerialized(() async {
+      final matchingTasks = _scheduledTasks
+          .where((task) => task.taskId == taskId)
+          .toList();
 
-    final ids = matchingTasks.map((task) => task.id).toList();
-    final box = Hive.box(_boxName);
-    await box.deleteAll(ids);
-    _scheduledTasks.removeWhere((task) => task.taskId == taskId);
-    notifyListeners();
+      if (matchingTasks.isEmpty) return;
+
+      final ids = matchingTasks.map((task) => task.id).toList();
+      final box = Hive.box(_boxName);
+
+      await box.deleteAll(ids);
+
+      _scheduledTasks.removeWhere((task) => task.taskId == taskId);
+
+      notifyListeners();
+    });
   }
 
   List<ScheduledTask> getScheduledTasksForDate(DateTime date) {
@@ -186,8 +212,6 @@ class ScheduleRepository extends ChangeNotifier {
     final dayEnd = dayStart.add(const Duration(days: 1));
 
     return _scheduledTasks.where((scheduledTask) {
-      // Include blocks that overlap the requested day,
-      // including sessions that continue past midnight.
       return scheduledTask.startTime.isBefore(dayEnd) &&
           scheduledTask.endTime.isAfter(dayStart);
     }).toList();
@@ -203,30 +227,35 @@ class ScheduleRepository extends ChangeNotifier {
     return null;
   }
 
-  Future<void> removeScheduledTasksForDate(DateTime date) async {
-    final tasksForDate = getScheduledTasksForDate(date);
+  Future<void> removeScheduledTasksForDate(DateTime date) {
+    return _runSerialized(() async {
+      final tasksForDate = getScheduledTasksForDate(date);
 
-    final box = Hive.box(_boxName);
+      if (tasksForDate.isEmpty) return;
 
-    for (final scheduledTask in tasksForDate) {
-      await box.delete(scheduledTask.id);
-    }
+      final ids = tasksForDate.map((task) => task.id).toList();
+      final box = Hive.box(_boxName);
 
-    final idsToRemove = tasksForDate.map((task) => task.id).toSet();
+      await box.deleteAll(ids);
 
-    _scheduledTasks.removeWhere((task) => idsToRemove.contains(task.id));
+      final idsToRemove = ids.toSet();
 
-    notifyListeners();
+      _scheduledTasks.removeWhere((task) => idsToRemove.contains(task.id));
+
+      notifyListeners();
+    });
   }
 
-  Future<void> clearAll() async {
-    final box = Hive.box(_boxName);
+  Future<void> clearAll() {
+    return _runSerialized(() async {
+      final box = Hive.box(_boxName);
 
-    await box.clear();
+      await box.clear();
 
-    _scheduledTasks.clear();
+      _scheduledTasks.clear();
 
-    notifyListeners();
+      notifyListeners();
+    });
   }
 
   Future<void> _saveScheduledTask(ScheduledTask scheduledTask) async {
@@ -239,31 +268,30 @@ class ScheduleRepository extends ChangeNotifier {
     String taskId, {
     DateTime? from,
     DateTime? until,
-  }) async {
-    final cutoff = from ?? DateTime.now();
+  }) {
+    return _runSerialized(() async {
+      final cutoff = from ?? DateTime.now();
 
-    final matchingTasks = _scheduledTasks.where((task) {
-      if (task.taskId != taskId || !task.startTime.isAfter(cutoff)) {
-        return false;
-      }
+      final matchingTasks = _scheduledTasks.where((task) {
+        if (task.taskId != taskId || !task.startTime.isAfter(cutoff)) {
+          return false;
+        }
 
-      return until == null || task.startTime.isBefore(until);
-    }).toList();
+        return until == null || task.startTime.isBefore(until);
+      }).toList();
 
-    if (matchingTasks.isEmpty) return;
+      if (matchingTasks.isEmpty) return;
 
-    final ids = matchingTasks.map((task) => task.id).toList();
-    final box = Hive.box(_boxName);
-    await box.deleteAll(ids);
+      final ids = matchingTasks.map((task) => task.id).toList();
+      final box = Hive.box(_boxName);
 
-    _scheduledTasks.removeWhere((task) {
-      if (task.taskId != taskId || !task.startTime.isAfter(cutoff)) {
-        return false;
-      }
+      await box.deleteAll(ids);
 
-      return until == null || task.startTime.isBefore(until);
+      final idsToRemove = ids.toSet();
+
+      _scheduledTasks.removeWhere((task) => idsToRemove.contains(task.id));
+
+      notifyListeners();
     });
-
-    notifyListeners();
   }
 }

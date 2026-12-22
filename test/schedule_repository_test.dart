@@ -520,7 +520,11 @@ void main() {
         ),
       );
 
-      expect(rollbackAttempts, ['rollback_second', 'rollback_first']);
+      expect(rollbackAttempts, [
+        'rollback_third',
+        'rollback_second',
+        'rollback_first',
+      ]);
 
       expect(box.containsKey('rollback_first'), isFalse);
       expect(box.containsKey('rollback_second'), isTrue);
