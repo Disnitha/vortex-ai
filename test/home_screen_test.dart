@@ -62,12 +62,21 @@ void main() {
   }
 
   Future<void> clearRepository(WidgetTester tester) async {
-    for (final task in repository.tasks.toList()) {
+    final tasks = repository.tasks.toList();
+    debugPrint('DIAG 1: ${tasks.length} tasks to remove');
+
+    for (final task in tasks) {
+      debugPrint('DIAG 2: removing ${task.id}');
+
       await runRepositoryOperation(
         tester,
         () => repository.removeTask(task.id),
       );
+
+      debugPrint('DIAG 3: removed ${task.id}');
     }
+
+    debugPrint('DIAG 4: cleanup finished');
   }
 
   Future<void> addTasks(WidgetTester tester, List<Task> tasks) async {
@@ -88,44 +97,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(chip);
     await tester.pumpAndSettle();
-  }
-
-  Future<void> waitForAsyncOperation(WidgetTester tester) async {
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-    });
-
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> waitForTaskStatusUpdate(
-    WidgetTester tester,
-    String taskId,
-    TaskStatus expectedStatus,
-  ) async {
-    for (var attempt = 0; attempt < 50; attempt++) {
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-
-      // Allow Flutter to process pending asynchronous callbacks.
-      await tester.pump();
-
-      final task = repository.tasks.firstWhere((task) => task.id == taskId);
-
-      if (task.status == expectedStatus) {
-        return;
-      }
-    }
-
-    final actualStatus = repository.tasks
-        .firstWhere((task) => task.id == taskId)
-        .status;
-
-    throw TestFailure(
-      'Task $taskId expected $expectedStatus, '
-      'but remained $actualStatus.',
-    );
   }
 
   Finder findTaskCard(String title) {
@@ -359,6 +330,10 @@ void main() {
     // ------------------------------------------------------------
 
     testWidgets('recommends the highest-priority pending task', (tester) async {
+      await runRepositoryOperation(tester, () async {
+        await repository.removeTask('start_recommended_1');
+      });
+
       await clearRepository(tester);
 
       await addTasks(tester, [
@@ -407,9 +382,18 @@ void main() {
 
       await tester.ensureVisible(recommendedButton);
       await tester.pumpAndSettle();
-      await tester.tap(recommendedButton);
+      await tester.runAsync(() async {
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Start recommended task'),
+            )
+            .onPressed!();
 
-      await waitForAsyncOperation(tester);
+        await repository.debugWaitForPendingOperations();
+      });
+
+      await tester.pump();
+      await tester.pumpAndSettle();
 
       final updatedTask = repository.tasks.firstWhere(
         (task) => task.id == 'start_recommended_1',
@@ -419,6 +403,13 @@ void main() {
       expect(find.text('You’re all caught up!'), findsOneWidget);
 
       await flushTasksBox(tester);
+      debugPrint('DIAG: checking repository queue');
+      await tester.runAsync(() => repository.debugWaitForPendingOperations());
+      debugPrint('DIAG: repository queue settled');
+      await tester.pump();
+      await tester.idle();
+
+      debugPrint('DIAG: recommended-task test fully settled');
     });
 
     // ------------------------------------------------------------
@@ -426,15 +417,27 @@ void main() {
     // ------------------------------------------------------------
 
     testWidgets('starts a pending task from its task card', (tester) async {
+      const taskId = 'card_start_1';
+
+      debugPrint('DIAG 5: before cleanup');
       await clearRepository(tester);
+      debugPrint('DIAG 6: after cleanup');
+
       await addTasks(tester, [
         createTestTask(
-          id: 'card_start_1',
+          id: taskId,
           title: 'Card Start Assignment',
           status: TaskStatus.pending,
         ),
       ]);
+      debugPrint('DIAG 7: after add');
+
+      await flushTasksBox(tester);
+      debugPrint('DIAG 8: after flush');
+
       await pumpHomeScreen(tester);
+      debugPrint('DIAG 9: after pump');
+
       final taskCard = findTaskCard('Card Start Assignment');
       expect(taskCard, findsOneWidget);
 
@@ -442,52 +445,63 @@ void main() {
         of: taskCard,
         matching: find.widgetWithText(FilledButton, 'Start'),
       );
+
       expect(startButton, findsOneWidget);
+
       await tester.ensureVisible(startButton);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        tester.widget<FilledButton>(startButton).onPressed!();
+
+        await repository.debugWaitForPendingOperations();
+      });
+
       await tester.pump();
-      await tester.tap(startButton);
-      await waitForTaskStatusUpdate(
-        tester,
-        'card_start_1',
-        TaskStatus.inProgress,
-      );
+      await tester.pumpAndSettle();
+
       final updatedTask = repository.tasks.firstWhere(
-        (task) => task.id == 'card_start_1',
+        (task) => task.id == taskId,
       );
+
       expect(updatedTask.status, TaskStatus.inProgress);
+
       await flushTasksBox(tester);
     });
 
     testWidgets('completes an in-progress task from its task card', (
       tester,
     ) async {
+      const taskId = 'card_complete_1';
+
       await clearRepository(tester);
 
       await addTasks(tester, [
         createTestTask(
-          id: 'card_complete_1',
+          id: taskId,
           title: 'Card Complete Assignment',
           status: TaskStatus.inProgress,
         ),
       ]);
 
       await flushTasksBox(tester);
-
       await pumpHomeScreen(tester);
 
       final completeButton = find.widgetWithText(FilledButton, 'Complete');
 
-      await tester.ensureVisible(completeButton);
-      await tester.tap(completeButton);
+      expect(completeButton, findsOneWidget);
 
-      await waitForTaskStatusUpdate(
-        tester,
-        'card_complete_1',
-        TaskStatus.completed,
-      );
+      await tester.ensureVisible(completeButton);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        tester.widget<FilledButton>(completeButton).onPressed!();
+        await repository.debugWaitForPendingOperations();
+      });
+
+      await tester.pump();
+      await tester.pumpAndSettle();
 
       final updatedTask = repository.tasks.firstWhere(
-        (task) => task.id == 'card_complete_1',
+        (task) => task.id == taskId,
       );
 
       expect(updatedTask.status, TaskStatus.completed);

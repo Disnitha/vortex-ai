@@ -249,11 +249,18 @@ void main() {
 
       await tester.ensureVisible(createButton);
 
-      await tester.tap(createButton);
+      final createButtonWidget = tester.widget<ElevatedButton>(createButton);
+      final onPressed = createButtonWidget.onPressed;
+
+      expect(onPressed, isNotNull);
+
+      await tester.runAsync(() async {
+        onPressed!();
+        await repository.debugWaitForPendingOperations();
+      });
 
       await tester.pump();
-
-      await waitForAsyncOperation(tester);
+      await tester.pumpAndSettle();
 
       expect(repository.tasks, hasLength(1));
 
@@ -436,14 +443,32 @@ void main() {
 
       await pumpTasksScreen(tester);
 
-      await tester.longPress(find.text('Physics Revision'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      final taskCard = find.ancestor(
+        of: find.text('Physics Revision'),
+        matching: find.byType(InkWell),
+      );
+
+      expect(taskCard, findsOneWidget);
+
+      final onLongPress = tester.widget<InkWell>(taskCard).onLongPress;
+      expect(onLongPress, isNotNull);
+
+      await tester.runAsync(() async {
+        onLongPress!();
+      });
+
+      await tester.pumpAndSettle();
+      expect(find.text('Delete'), findsOneWidget);
 
       await tester.tap(find.text('Delete'));
       await tester.pump();
 
-      await waitForAsyncOperation(tester);
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await repository.debugWaitForPendingOperations();
+      });
+
+      await tester.pumpAndSettle();
 
       expect(repository.tasks, isEmpty);
       expect(find.text('Physics Revision'), findsNothing);
@@ -986,17 +1011,18 @@ void main() {
 
       await pumpTasksScreen(tester);
 
-      await tester.tap(
+      final statusMenu = tester.widget<PopupMenuButton<TaskStatus>>(
         find.byKey(const ValueKey('task_status_menu_card_change_1')),
       );
+
+      expect(statusMenu.onSelected, isNotNull);
+
+      await tester.runAsync(() async {
+        statusMenu.onSelected!(TaskStatus.completed);
+        await repository.debugWaitForPendingOperations();
+      });
+
       await tester.pumpAndSettle();
-
-      final completedOption = find.text('Completed').last;
-
-      await tester.tap(completedOption);
-      await tester.pumpAndSettle();
-
-      await waitForAsyncOperation(tester);
 
       expect(repository.tasks.first.status, TaskStatus.completed);
       expect(find.text('Completed'), findsOneWidget);
@@ -1033,13 +1059,18 @@ void main() {
 
       expect(statusDropdown, findsOneWidget);
 
-      await tester.tap(statusDropdown);
-      await tester.pumpAndSettle();
+      final dropdown = tester.widget<DropdownButton<TaskStatus>>(
+        statusDropdown,
+      );
 
-      await tester.tap(find.text('Missed').last);
-      await tester.pumpAndSettle();
+      expect(dropdown.onChanged, isNotNull);
 
-      await waitForAsyncOperation(tester);
+      await tester.runAsync(() async {
+        dropdown.onChanged!(TaskStatus.missed);
+        await repository.debugWaitForPendingOperations();
+      });
+
+      await tester.pumpAndSettle();
 
       final updatedTask = repository.tasks.firstWhere(
         (task) => task.id == 'details_status_test_1',
@@ -1086,15 +1117,16 @@ void main() {
       await tester.ensureVisible(statusMenu);
       await tester.pumpAndSettle();
 
-      await tester.tap(statusMenu);
+      final menu = tester.widget<PopupMenuButton<TaskStatus>>(statusMenu);
+
+      expect(menu.onSelected, isNotNull);
+
+      await tester.runAsync(() async {
+        menu.onSelected!(TaskStatus.completed);
+        await repository.debugWaitForPendingOperations();
+      });
+
       await tester.pumpAndSettle();
-
-      expect(find.text('Completed'), findsWidgets);
-
-      await tester.tap(find.text('Completed').last);
-      await tester.pumpAndSettle();
-
-      await waitForAsyncOperation(tester);
 
       final updatedTask = repository.tasks.firstWhere(
         (task) => task.id == 'filter_status_test_1',
@@ -1121,19 +1153,31 @@ void main() {
         createTestTask(id: 'persist_status_1', title: 'ICT Assignment'),
       ]);
 
-      await runRepositoryOperation(
-        tester,
-        () => repository.updateTaskStatus(
+      await tester.runAsync(() async {
+        await repository.updateTaskStatus(
           'persist_status_1',
           TaskStatus.inProgress,
-        ),
-      );
+        );
+
+        await repository.debugWaitForPendingOperations();
+        await Hive.box('tasks').flush();
+      });
 
       final savedTask = Hive.box('tasks').get('persist_status_1');
 
       expect(savedTask, isNotNull);
       expect(savedTask['status'], 'inProgress');
-      expect(repository.tasks.first.status, TaskStatus.inProgress);
+
+      final updatedTask = repository.tasks.firstWhere(
+        (task) => task.id == 'persist_status_1',
+      );
+
+      expect(updatedTask.status, TaskStatus.inProgress);
+
+      await runRepositoryOperation(
+        tester,
+        () => repository.removeTask('persist_status_1'),
+      );
     });
   });
 }

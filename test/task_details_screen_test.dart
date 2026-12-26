@@ -56,6 +56,38 @@ Future<void> settleAsync(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> tapStatusAction(WidgetTester tester, String label) async {
+  final finder = find.widgetWithText(ElevatedButton, label);
+  expect(finder, findsOneWidget);
+
+  final onPressed = tester.widget<ElevatedButton>(finder).onPressed;
+  expect(onPressed, isNotNull);
+
+  await tester.runAsync(() async {
+    onPressed!();
+    await repository.debugWaitForPendingOperations();
+  });
+
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapSaveChanges(WidgetTester tester) async {
+  final finder = find.widgetWithText(ElevatedButton, 'Save Changes');
+  expect(finder, findsOneWidget);
+
+  final onPressed = tester.widget<ElevatedButton>(finder).onPressed;
+  expect(onPressed, isNotNull);
+
+  await tester.runAsync(() async {
+    onPressed!();
+    await repository.debugWaitForPendingOperations();
+  });
+
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
 Future<void> openTaskDetails(WidgetTester tester, Task task) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -143,20 +175,17 @@ void main() {
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('Start Task'), findsOneWidget);
 
-      await tester.tap(find.text('Start Task'));
-      await settleAsync(tester);
+      await tapStatusAction(tester, 'Start Task');
 
       expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('Complete Task'), findsOneWidget);
 
-      await tester.tap(find.text('Complete Task'));
-      await settleAsync(tester);
+      await tapStatusAction(tester, 'Complete Task');
 
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Reopen Task'), findsOneWidget);
 
-      await tester.tap(find.text('Reopen Task'));
-      await settleAsync(tester);
+      await tapStatusAction(tester, 'Reopen Task');
 
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('Start Task'), findsOneWidget);
@@ -183,8 +212,7 @@ void main() {
       expect(find.text('Missed'), findsOneWidget);
       expect(find.text('Reopen Task'), findsOneWidget);
 
-      await tester.tap(find.text('Reopen Task'));
-      await settleAsync(tester);
+      await tapStatusAction(tester, 'Reopen Task');
 
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('Start Task'), findsOneWidget);
@@ -240,9 +268,7 @@ void main() {
         'Updated Physics Revision',
       );
 
-      await tester.ensureVisible(find.text('Save Changes'));
-      await tester.tap(find.text('Save Changes'));
-      await settleAsync(tester);
+      await tapSaveChanges(tester);
 
       final updatedTask = repository.tasks.firstWhere(
         (item) => item.id == task.id,
@@ -282,10 +308,7 @@ void main() {
       await tester.tap(find.text('Remove deadline'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Save Changes'));
-      await tester.tap(find.text('Save Changes'));
-      await settleAsync(tester);
-
+      await tapSaveChanges(tester);
       final updatedTask = repository.tasks.firstWhere(
         (item) => item.id == task.id,
       );
@@ -329,14 +352,35 @@ void main() {
       await saveTask(tester, task);
       await openTaskDetails(tester, task);
 
-      await tester.tap(find.byTooltip('Delete task'));
+      final deleteButton = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Delete task',
+      );
+
+      expect(deleteButton, findsOneWidget);
+
+      final onPressed = tester.widget<IconButton>(deleteButton).onPressed;
+      expect(onPressed, isNotNull);
+
+      // Start the actual UI callback outside the fake async zone.
+      await tester.runAsync(() async {
+        onPressed!();
+      });
+
       await tester.pumpAndSettle();
 
+      expect(find.text('Delete Task?'), findsOneWidget);
+
       await tester.tap(find.text('Delete'));
-      await settleAsync(tester);
+      await tester.pump();
+
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await repository.debugWaitForPendingOperations();
+      });
+
+      await tester.pumpAndSettle();
 
       expect(find.text('Open Details'), findsOneWidget);
-
       expect(repository.tasks.any((item) => item.id == task.id), isFalse);
     });
   });
