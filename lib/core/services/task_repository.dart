@@ -28,6 +28,9 @@ class TaskRepository extends ChangeNotifier {
     _deadlineReminderScheduler = scheduler;
   }
 
+  @visibleForTesting
+  Future<void> Function(Task task)? saveTaskOverrideForTesting;
+
   Future<T> _runSerialized<T>(Future<T> Function() operation) {
     final result = _operationQueue.then((_) => operation());
 
@@ -200,11 +203,16 @@ class TaskRepository extends ChangeNotifier {
         if (task != null) {
           try {
             await _saveTask(task);
-          } catch (_) {
-            // Preserve the original schedule cleanup error.
+          } catch (rollbackError, rollbackStackTrace) {
+            _throwRollbackFailure(
+              'Task deletion',
+              error,
+              stackTrace,
+              rollbackError,
+              rollbackStackTrace,
+            );
           }
         }
-
         Error.throwWithStackTrace(error, stackTrace);
       }
 
@@ -264,13 +272,17 @@ class TaskRepository extends ChangeNotifier {
           );
         }
       } catch (error, stackTrace) {
-        // Restore the original status if schedule cleanup fails.
         try {
           await _saveTask(currentTask);
-        } catch (_) {
-          // Preserve the original schedule cleanup error.
+        } catch (rollbackError, rollbackStackTrace) {
+          _throwRollbackFailure(
+            'Task status update',
+            error,
+            stackTrace,
+            rollbackError,
+            rollbackStackTrace,
+          );
         }
-
         Error.throwWithStackTrace(error, stackTrace);
       }
 
@@ -283,7 +295,30 @@ class TaskRepository extends ChangeNotifier {
   }
 
   Future<void> _saveTask(Task task) async {
+    final override = saveTaskOverrideForTesting;
+
+    if (override != null) {
+      await override(task);
+      return;
+    }
+
     final box = Hive.box(_boxName);
     await box.put(task.id, task.toMap());
+  }
+
+  Never _throwRollbackFailure(
+    String operation,
+    Object originalError,
+    StackTrace originalStackTrace,
+    Object rollbackError,
+    StackTrace rollbackStackTrace,
+  ) {
+    final combinedError = StateError(
+      '$operation failed: $originalError\n'
+      'Rollback also failed: $rollbackError\n'
+      'Rollback stack trace: $rollbackStackTrace',
+    );
+
+    Error.throwWithStackTrace(combinedError, originalStackTrace);
   }
 }

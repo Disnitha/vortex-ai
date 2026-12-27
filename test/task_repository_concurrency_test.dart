@@ -6,6 +6,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:vortex_ai/core/services/schedule_repository.dart';
 import 'package:vortex_ai/core/services/task_repository.dart';
 import 'package:vortex_ai/models/task.dart';
+import 'package:vortex_ai/models/scheduled_task.dart';
 
 void main() {
   late Directory tempDir;
@@ -27,6 +28,7 @@ void main() {
   });
 
   setUp(() async {
+    taskRepository.saveTaskOverrideForTesting = null;
     testTask = Task(
       id: 'concurrency-${DateTime.now().microsecondsSinceEpoch}',
       title: 'Original task',
@@ -43,6 +45,7 @@ void main() {
   });
 
   tearDown(() async {
+    taskRepository.saveTaskOverrideForTesting = null;
     await taskRepository.removeTask(testTask.id);
   });
 
@@ -141,5 +144,108 @@ void main() {
 
     expect(currentTask().description, isNull);
     expect(currentTask().deadline, isNull);
+  });
+  test('deletion reports task restoration failure', () async {
+    final scheduledTask = ScheduledTask(
+      id: 'schedule-${testTask.id}',
+      taskId: testTask.id,
+      startTime: DateTime.now().add(const Duration(hours: 2)),
+      endTime: DateTime.now().add(const Duration(hours: 3)),
+      blockType: ScheduledBlockType.task,
+    );
+
+    await scheduleRepository.addScheduledTasks([scheduledTask]);
+
+    taskRepository.saveTaskOverrideForTesting = (_) async {
+      throw StateError('Simulated task restoration failure');
+    };
+
+    final scheduleBox = Hive.box('scheduled_tasks');
+    await scheduleBox.close();
+
+    try {
+      await expectLater(
+        taskRepository.removeTask(testTask.id),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              contains('Task deletion failed'),
+              contains('Rollback also failed'),
+              contains('Simulated task restoration failure'),
+            ),
+          ),
+        ),
+      );
+
+      // Memory still contains the task, but Hive deletion succeeded.
+      expect(
+        taskRepository.tasks.any((task) => task.id == testTask.id),
+        isTrue,
+      );
+      expect(Hive.box('tasks').containsKey(testTask.id), isFalse);
+    } finally {
+      taskRepository.saveTaskOverrideForTesting = null;
+      await Hive.openBox('scheduled_tasks');
+    }
+  });
+
+  test('status update reports task restoration failure', () async {
+    final scheduledTask = ScheduledTask(
+      id: 'schedule-${testTask.id}',
+      taskId: testTask.id,
+      startTime: DateTime.now().add(const Duration(hours: 2)),
+      endTime: DateTime.now().add(const Duration(hours: 3)),
+      blockType: ScheduledBlockType.task,
+    );
+
+    await scheduleRepository.addScheduledTasks([scheduledTask]);
+
+    var saveAttempts = 0;
+
+    taskRepository.saveTaskOverrideForTesting = (task) async {
+      saveAttempts++;
+
+      if (saveAttempts == 1) {
+        await Hive.box('tasks').put(task.id, task.toMap());
+        return;
+      }
+
+      throw StateError('Simulated status restoration failure');
+    };
+
+    final scheduleBox = Hive.box('scheduled_tasks');
+    await scheduleBox.close();
+
+    try {
+      await expectLater(
+        taskRepository.completeTask(testTask.id),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            allOf(
+              contains('Task status update failed'),
+              contains('Rollback also failed'),
+              contains('Simulated status restoration failure'),
+            ),
+          ),
+        ),
+      );
+
+      // The in-memory state remains pending, but Hive contains completed.
+      expect(currentTask().status, TaskStatus.pending);
+
+      final persistedTask = Task.fromMap(
+        Map<String, dynamic>.from(Hive.box('tasks').get(testTask.id) as Map),
+      );
+
+      expect(persistedTask.status, TaskStatus.completed);
+      expect(saveAttempts, 2);
+    } finally {
+      taskRepository.saveTaskOverrideForTesting = null;
+      await Hive.openBox('scheduled_tasks');
+    }
   });
 }
