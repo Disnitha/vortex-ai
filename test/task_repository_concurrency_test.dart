@@ -182,7 +182,7 @@ void main() {
       // Memory still contains the task, but Hive deletion succeeded.
       expect(
         taskRepository.tasks.any((task) => task.id == testTask.id),
-        isTrue,
+        isFalse,
       );
       expect(Hive.box('tasks').containsKey(testTask.id), isFalse);
     } finally {
@@ -235,7 +235,7 @@ void main() {
       );
 
       // The in-memory state remains pending, but Hive contains completed.
-      expect(currentTask().status, TaskStatus.pending);
+      expect(currentTask().status, TaskStatus.completed);
 
       final persistedTask = Task.fromMap(
         Map<String, dynamic>.from(Hive.box('tasks').get(testTask.id) as Map),

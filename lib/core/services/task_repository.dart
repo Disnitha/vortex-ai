@@ -204,8 +204,9 @@ class TaskRepository extends ChangeNotifier {
           try {
             await _saveTask(task);
           } catch (rollbackError, rollbackStackTrace) {
-            _throwRollbackFailure(
+            await _throwRollbackFailure(
               'Task deletion',
+              taskId,
               error,
               stackTrace,
               rollbackError,
@@ -275,8 +276,9 @@ class TaskRepository extends ChangeNotifier {
         try {
           await _saveTask(currentTask);
         } catch (rollbackError, rollbackStackTrace) {
-          _throwRollbackFailure(
+          await _throwRollbackFailure(
             'Task status update',
+            taskId,
             error,
             stackTrace,
             rollbackError,
@@ -306,19 +308,70 @@ class TaskRepository extends ChangeNotifier {
     await box.put(task.id, task.toMap());
   }
 
-  Never _throwRollbackFailure(
+  Future<Never> _throwRollbackFailure(
     String operation,
+    String taskId,
     Object originalError,
     StackTrace originalStackTrace,
     Object rollbackError,
     StackTrace rollbackStackTrace,
-  ) {
-    final combinedError = StateError(
-      '$operation failed: $originalError\n'
-      'Rollback also failed: $rollbackError\n'
-      'Rollback stack trace: $rollbackStackTrace',
-    );
+  ) async {
+    Object? reconciliationError;
+    StackTrace? reconciliationStackTrace;
 
-    Error.throwWithStackTrace(combinedError, originalStackTrace);
+    try {
+      await _reconcileTaskFromStorage(taskId);
+    } catch (error, stackTrace) {
+      reconciliationError = error;
+      reconciliationStackTrace = stackTrace;
+    }
+
+    final message = StringBuffer()
+      ..writeln('$operation failed: $originalError')
+      ..writeln('Rollback also failed: $rollbackError')
+      ..writeln('Rollback stack trace: $rollbackStackTrace');
+
+    if (reconciliationError != null) {
+      message
+        ..writeln(
+          'In-memory reconciliation also failed: '
+          '$reconciliationError',
+        )
+        ..writeln(
+          'Reconciliation stack trace: '
+          '$reconciliationStackTrace',
+        );
+    }
+
+    Error.throwWithStackTrace(
+      StateError(message.toString()),
+      originalStackTrace,
+    );
+  }
+
+  Future<void> _reconcileTaskFromStorage(String taskId) async {
+    final box = Hive.box(_boxName);
+    final persistedValue = box.get(taskId);
+
+    if (persistedValue == null) {
+      _tasks.removeWhere((task) => task.id == taskId);
+      await _cancelDeadlineReminder(taskId);
+    } else {
+      final persistedTask = Task.fromMap(
+        Map<String, dynamic>.from(persistedValue as Map),
+      );
+
+      final index = _tasks.indexWhere((task) => task.id == taskId);
+
+      if (index == -1) {
+        _tasks.add(persistedTask);
+      } else {
+        _tasks[index] = persistedTask;
+      }
+
+      await _syncDeadlineReminder(persistedTask);
+    }
+
+    notifyListeners();
   }
 }
