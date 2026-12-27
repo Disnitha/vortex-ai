@@ -1,4 +1,3 @@
-
 enum TaskPriority { low, medium, high, urgent }
 
 enum TaskStatus { pending, inProgress, completed, missed }
@@ -14,6 +13,7 @@ class Task {
   final String category;
   final bool isRecurring;
   final DateTime createdAt;
+  final bool pendingScheduleCleanup;
 
   const Task({
     required this.id,
@@ -26,6 +26,7 @@ class Task {
     this.category = 'General',
     this.isRecurring = false,
     required this.createdAt,
+    this.pendingScheduleCleanup = false,
   });
 
   Task copyWith({
@@ -41,6 +42,7 @@ class Task {
     String? category,
     bool? isRecurring,
     DateTime? createdAt,
+    bool? pendingScheduleCleanup,
   }) {
     return Task(
       id: id ?? this.id,
@@ -53,6 +55,8 @@ class Task {
       category: category ?? this.category,
       isRecurring: isRecurring ?? this.isRecurring,
       createdAt: createdAt ?? this.createdAt,
+      pendingScheduleCleanup:
+          pendingScheduleCleanup ?? this.pendingScheduleCleanup,
     );
   }
 
@@ -68,6 +72,7 @@ class Task {
       'category': category,
       'isRecurring': isRecurring,
       'createdAt': createdAt.toIso8601String(),
+      'pendingScheduleCleanup': pendingScheduleCleanup,
     };
   }
 
@@ -91,6 +96,7 @@ class Task {
       category: map['category'] as String? ?? 'General',
       isRecurring: map['isRecurring'] as bool? ?? false,
       createdAt: DateTime.parse(map['createdAt'] as String),
+      pendingScheduleCleanup: map['pendingScheduleCleanup'] as bool? ?? false,
     );
   }
 }

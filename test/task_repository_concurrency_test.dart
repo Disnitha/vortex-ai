@@ -248,4 +248,98 @@ void main() {
       await Hive.openBox('scheduled_tasks');
     }
   });
+  test('startup recovery removes stale missed-task schedules', () async {
+    final pendingCleanupTask = testTask.copyWith(
+      status: TaskStatus.missed,
+      pendingScheduleCleanup: true,
+    );
+
+    await taskRepository.addTask(pendingCleanupTask);
+
+    final scheduledTask = ScheduledTask(
+      id: 'recovery-${testTask.id}',
+      taskId: testTask.id,
+      startTime: DateTime.now().add(const Duration(hours: 2)),
+      endTime: DateTime.now().add(const Duration(hours: 3)),
+      blockType: ScheduledBlockType.task,
+    );
+
+    await scheduleRepository.addScheduledTasks([scheduledTask]);
+
+    await taskRepository.recoverPendingScheduleCleanups();
+
+    expect(
+      scheduleRepository.scheduledTasks.any(
+        (block) => block.id == scheduledTask.id,
+      ),
+      isFalse,
+    );
+
+    expect(currentTask().pendingScheduleCleanup, isFalse);
+
+    final persisted = Task.fromMap(
+      Map<String, dynamic>.from(Hive.box('tasks').get(testTask.id) as Map),
+    );
+
+    expect(persisted.pendingScheduleCleanup, isFalse);
+  });
+  test('startup recovery preserves valid missed-task schedules', () async {
+    final missedTask = testTask.copyWith(status: TaskStatus.missed);
+
+    await taskRepository.addTask(missedTask);
+
+    final scheduledTask = ScheduledTask(
+      id: 'valid-missed-${testTask.id}',
+      taskId: testTask.id,
+      startTime: DateTime.now().add(const Duration(hours: 2)),
+      endTime: DateTime.now().add(const Duration(hours: 3)),
+      blockType: ScheduledBlockType.task,
+    );
+
+    await scheduleRepository.addScheduledTasks([scheduledTask]);
+
+    await taskRepository.recoverPendingScheduleCleanups();
+
+    expect(
+      scheduleRepository.scheduledTasks.any(
+        (block) => block.id == scheduledTask.id,
+      ),
+      isTrue,
+    );
+  });
+  test('failed startup cleanup preserves its recovery marker', () async {
+    final pendingCleanupTask = testTask.copyWith(
+      status: TaskStatus.missed,
+      pendingScheduleCleanup: true,
+    );
+
+    await taskRepository.addTask(pendingCleanupTask);
+
+    final scheduleBox = Hive.box('scheduled_tasks');
+    final scheduledTask = ScheduledTask(
+      id: 'failed-recovery-${testTask.id}',
+      taskId: testTask.id,
+      startTime: DateTime.now().add(const Duration(hours: 2)),
+      endTime: DateTime.now().add(const Duration(hours: 3)),
+      blockType: ScheduledBlockType.task,
+    );
+
+    await scheduleRepository.addScheduledTasks([scheduledTask]);
+    await scheduleBox.close();
+
+    try {
+      await expectLater(
+        taskRepository.recoverPendingScheduleCleanups(),
+        throwsA(anything),
+      );
+
+      final persisted = Task.fromMap(
+        Map<String, dynamic>.from(Hive.box('tasks').get(testTask.id) as Map),
+      );
+
+      expect(persisted.pendingScheduleCleanup, isTrue);
+    } finally {
+      await Hive.openBox('scheduled_tasks');
+    }
+  });
 }

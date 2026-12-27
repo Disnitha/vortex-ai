@@ -257,17 +257,19 @@ class TaskRepository extends ChangeNotifier {
 
       if (currentTask.status == status) return;
 
-      final updatedTask = currentTask.copyWith(status: status);
-
-      // Persist the status before touching the schedule.
-
-      await _saveTask(updatedTask);
-
-      final shouldRemoveFutureBlocks =
+      final requiresScheduleCleanup =
           status == TaskStatus.completed || status == TaskStatus.missed;
 
+      final updatedTask = currentTask.copyWith(
+        status: status,
+        pendingScheduleCleanup: status == TaskStatus.missed,
+      );
+
+      // Persist the status and recovery marker together.
+      await _saveTask(updatedTask);
+
       try {
-        if (shouldRemoveFutureBlocks) {
+        if (requiresScheduleCleanup) {
           await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
             taskId,
           );
@@ -285,12 +287,27 @@ class TaskRepository extends ChangeNotifier {
             rollbackStackTrace,
           );
         }
+
         Error.throwWithStackTrace(error, stackTrace);
       }
 
-      _tasks[index] = updatedTask;
+      // Cleanup succeeded. Clear the marker separately.
+      if (updatedTask.pendingScheduleCleanup) {
+        final cleanedTask = updatedTask.copyWith(pendingScheduleCleanup: false);
 
-      await _syncDeadlineReminder(updatedTask);
+        try {
+          await _saveTask(cleanedTask);
+        } catch (error, stackTrace) {
+          await _reconcileTaskFromStorage(taskId);
+          Error.throwWithStackTrace(error, stackTrace);
+        }
+
+        _tasks[index] = cleanedTask;
+      } else {
+        _tasks[index] = updatedTask;
+      }
+
+      await _syncDeadlineReminder(_tasks[index]);
 
       notifyListeners();
     });
@@ -306,6 +323,36 @@ class TaskRepository extends ChangeNotifier {
 
     final box = Hive.box(_boxName);
     await box.put(task.id, task.toMap());
+  }
+
+  Future<void> recoverPendingScheduleCleanups() {
+    return _runSerialized(() async {
+      final pendingTasks = _tasks
+          .where((task) => task.pendingScheduleCleanup)
+          .toList();
+
+      for (final task in pendingTasks) {
+        await ScheduleRepository.instance.removeFutureScheduledTasksForTask(
+          task.id,
+        );
+
+        final cleanedTask = task.copyWith(pendingScheduleCleanup: false);
+
+        await _saveTask(cleanedTask);
+
+        final index = _tasks.indexWhere(
+          (existingTask) => existingTask.id == task.id,
+        );
+
+        if (index != -1) {
+          _tasks[index] = cleanedTask;
+        }
+      }
+
+      if (pendingTasks.isNotEmpty) {
+        notifyListeners();
+      }
+    });
   }
 
   Future<Never> _throwRollbackFailure(

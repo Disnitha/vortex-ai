@@ -25,6 +25,7 @@ Future<void> main() async {
 
   await TaskRepository.instance.init();
   await ScheduleRepository.instance.init();
+  await TaskRepository.instance.recoverPendingScheduleCleanups();
   await ScheduleRepository.instance.reconcileTaskSchedules({
     for (final task in TaskRepository.instance.tasks) task.id: task.status,
   });
