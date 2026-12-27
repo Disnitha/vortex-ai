@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../models/scheduled_task.dart';
+import '../../models/task.dart';
 
 class ScheduleRepository extends ChangeNotifier {
   ScheduleRepository._();
@@ -59,6 +60,41 @@ class ScheduleRepository extends ChangeNotifier {
       }
 
       _initialized = true;
+
+      notifyListeners();
+    });
+  }
+
+  Future<void> reconcileTaskSchedules(
+    Map<String, TaskStatus> taskStatuses, {
+    DateTime? from,
+  }) {
+    final statusSnapshot = Map<String, TaskStatus>.of(taskStatuses);
+
+    return _runSerialized(() async {
+      final cutoff = from ?? DateTime.now();
+
+      final matchingTasks = _scheduledTasks.where((scheduledTask) {
+        final status = statusSnapshot[scheduledTask.taskId];
+
+        // Remove every block belonging to a missing task.
+        if (status == null) return true;
+
+        // Completed tasks retain past and ongoing blocks.
+        // Missed tasks may have deliberately rescheduled blocks.
+        if (status != TaskStatus.completed) return false;
+
+        return scheduledTask.startTime.isAfter(cutoff);
+      }).toList();
+
+      if (matchingTasks.isEmpty) return;
+
+      final ids = matchingTasks.map((task) => task.id).toList();
+
+      await Hive.box(_boxName).deleteAll(ids);
+
+      final idsToRemove = ids.toSet();
+      _scheduledTasks.removeWhere((task) => idsToRemove.contains(task.id));
 
       notifyListeners();
     });
