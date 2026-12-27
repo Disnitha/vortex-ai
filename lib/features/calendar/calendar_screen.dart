@@ -304,22 +304,32 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
 
     final selected = _selectedDate;
+    final now = DateTime.now();
 
-    final dayStart = DateTime(selected.year, selected.month, selected.day, 7);
+    final dayStart = DateTime(selected.year, selected.month, selected.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
 
-    final dayEnd = DateTime(
-      selected.year,
-      selected.month,
-      selected.day,
-      23,
-      59,
-    );
+    if (!dayEnd.isAfter(now)) {
+      _showMessage('Cannot generate a schedule for a past date.');
+      return;
+    }
+
+    final availableStart = DateUtils.isSameDay(selected, now)
+        ? now.add(const Duration(minutes: 10))
+        : dayStart.add(const Duration(hours: 7));
+
+    final availableEnd = dayEnd.subtract(const Duration(minutes: 1));
+
+    if (!availableEnd.isAfter(availableStart)) {
+      _showMessage('No available time remaining today.');
+      return;
+    }
 
     final generationResult = await _scheduleGenerationService
         .generateScheduleWithQuality(
           tasks: tasks,
-          availableStart: dayStart,
-          availableEnd: dayEnd,
+          availableStart: availableStart,
+          availableEnd: availableEnd,
           enableBreaks: true,
         );
 
