@@ -8,6 +8,7 @@ import '../../models/task.dart';
 import '../tasks/create_task_screen.dart';
 import '../tasks/task_details_screen.dart';
 import '../scheduler/ai_scheduler/ai_scheduler.dart';
+import '../insights/productivity_insights_screen.dart';
 
 enum _TaskFilter { all, active, completed, missed }
 
@@ -91,6 +92,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {});
     }
+  }
+
+  void _openProductivityInsights() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductivityInsightsScreen()),
+    );
+  }
+
+  Widget _buildInsightsEntry() {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('open-productivity-insights'),
+        onTap: _openProductivityInsights,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.insights_rounded,
+                  color: AppColors.primaryLight,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Productivity Insights', style: AppTextStyles.title),
+                    SizedBox(height: 4),
+                    Text(
+                      'Explore your progress and productivity trends',
+                      style: AppTextStyles.body,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildTaskFilters() {
@@ -325,6 +377,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(height: AppSpacing.xl),
 
                   _buildOverviewCard(),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  _buildInsightsEntry(),
 
                   const SizedBox(height: AppSpacing.lg),
 

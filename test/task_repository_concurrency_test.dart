@@ -28,6 +28,7 @@ void main() {
   });
 
   setUp(() async {
+    taskRepository.setClockForTesting(DateTime.now);
     taskRepository.saveTaskOverrideForTesting = null;
     testTask = Task(
       id: 'concurrency-${DateTime.now().microsecondsSinceEpoch}',
@@ -45,6 +46,7 @@ void main() {
   });
 
   tearDown(() async {
+    taskRepository.setClockForTesting(DateTime.now);
     taskRepository.saveTaskOverrideForTesting = null;
     await taskRepository.removeTask(testTask.id);
   });
@@ -341,5 +343,62 @@ void main() {
     } finally {
       await Hive.openBox('scheduled_tasks');
     }
+  });
+
+  test('completion records and persists the completion timestamp', () async {
+    final fixedTime = DateTime(2026, 12, 29, 18, 30);
+    taskRepository.setClockForTesting(() => fixedTime);
+
+    await taskRepository.completeTask(testTask.id);
+
+    final completed = currentTask();
+
+    expect(completed.status, TaskStatus.completed);
+    expect(completed.completedAt, fixedTime);
+
+    final persisted = Task.fromMap(
+      Map<String, dynamic>.from(Hive.box('tasks').get(testTask.id) as Map),
+    );
+
+    expect(persisted.completedAt, fixedTime);
+  });
+
+  test('reopening a completed task clears completedAt', () async {
+    taskRepository.setClockForTesting(() => DateTime(2026, 12, 29, 18));
+
+    await taskRepository.completeTask(testTask.id);
+    expect(currentTask().completedAt, isNotNull);
+
+    await taskRepository.reopenTask(testTask.id);
+
+    expect(currentTask().status, TaskStatus.pending);
+    expect(currentTask().completedAt, isNull);
+  });
+
+  test('marking a completed task missed clears completedAt', () async {
+    taskRepository.setClockForTesting(() => DateTime(2026, 12, 29, 18));
+
+    await taskRepository.completeTask(testTask.id);
+    expect(currentTask().completedAt, isNotNull);
+
+    await taskRepository.markTaskMissed(testTask.id);
+
+    expect(currentTask().status, TaskStatus.missed);
+    expect(currentTask().completedAt, isNull);
+  });
+
+  test('ordinary edits preserve completedAt', () async {
+    final fixedTime = DateTime(2026, 12, 29, 18);
+    taskRepository.setClockForTesting(() => fixedTime);
+
+    await taskRepository.completeTask(testTask.id);
+
+    await taskRepository.updateTaskFields(
+      taskId: testTask.id,
+      title: 'Edited completed task',
+    );
+
+    expect(currentTask().title, 'Edited completed task');
+    expect(currentTask().completedAt, fixedTime);
   });
 }

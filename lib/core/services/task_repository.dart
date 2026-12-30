@@ -19,6 +19,12 @@ class TaskRepository extends ChangeNotifier {
   bool _initialized = false;
 
   Future<void> _operationQueue = Future<void>.value();
+  DateTime Function() _clock = DateTime.now;
+
+@visibleForTesting
+void setClockForTesting(DateTime Function() clock) {
+  _clock = clock;
+}
 
   List<Task> get tasks => List.unmodifiable(_tasks);
 
@@ -131,7 +137,11 @@ class TaskRepository extends ChangeNotifier {
 
       final currentTask = _tasks[index];
 
-      final safeUpdatedTask = updatedTask.copyWith(status: currentTask.status);
+      final safeUpdatedTask = updatedTask.copyWith(
+  status: currentTask.status,
+  completedAt: currentTask.completedAt,
+  clearCompletedAt: currentTask.completedAt == null,
+);
 
       await _saveTask(safeUpdatedTask);
 
@@ -261,9 +271,13 @@ class TaskRepository extends ChangeNotifier {
           status == TaskStatus.completed || status == TaskStatus.missed;
 
       final updatedTask = currentTask.copyWith(
-        status: status,
-        pendingScheduleCleanup: status == TaskStatus.missed,
-      );
+  status: status,
+  completedAt: status == TaskStatus.completed
+      ? currentTask.completedAt ?? _clock()
+      : null,
+  clearCompletedAt: status != TaskStatus.completed,
+  pendingScheduleCleanup: status == TaskStatus.missed,
+);
 
       // Persist the status and recovery marker together.
       await _saveTask(updatedTask);

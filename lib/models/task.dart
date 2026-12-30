@@ -13,6 +13,7 @@ class Task {
   final String category;
   final bool isRecurring;
   final DateTime createdAt;
+  final DateTime? completedAt;
   final bool pendingScheduleCleanup;
 
   const Task({
@@ -26,6 +27,7 @@ class Task {
     this.category = 'General',
     this.isRecurring = false,
     required this.createdAt,
+    this.completedAt,
     this.pendingScheduleCleanup = false,
   });
 
@@ -42,6 +44,8 @@ class Task {
     String? category,
     bool? isRecurring,
     DateTime? createdAt,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
     bool? pendingScheduleCleanup,
   }) {
     return Task(
@@ -55,6 +59,9 @@ class Task {
       category: category ?? this.category,
       isRecurring: isRecurring ?? this.isRecurring,
       createdAt: createdAt ?? this.createdAt,
+      completedAt: clearCompletedAt
+          ? null
+          : completedAt ?? this.completedAt,
       pendingScheduleCleanup:
           pendingScheduleCleanup ?? this.pendingScheduleCleanup,
     );
@@ -72,6 +79,7 @@ class Task {
       'category': category,
       'isRecurring': isRecurring,
       'createdAt': createdAt.toIso8601String(),
+      'completedAt': completedAt?.toIso8601String(),
       'pendingScheduleCleanup': pendingScheduleCleanup,
     };
   }
@@ -96,6 +104,9 @@ class Task {
       category: map['category'] as String? ?? 'General',
       isRecurring: map['isRecurring'] as bool? ?? false,
       createdAt: DateTime.parse(map['createdAt'] as String),
+      completedAt: map['completedAt'] == null
+          ? null
+          : DateTime.parse(map['completedAt'] as String),
       pendingScheduleCleanup: map['pendingScheduleCleanup'] as bool? ?? false,
     );
   }
