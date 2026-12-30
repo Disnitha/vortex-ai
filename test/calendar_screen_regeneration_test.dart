@@ -391,8 +391,8 @@ void main() {
           createBlock(
             id: 'past_block',
             taskId: task.id,
-            start: now.subtract(const Duration(minutes: 60)),
-            end: now.subtract(const Duration(minutes: 30)),
+            start: now.subtract(const Duration(minutes: 10)),
+end: now.subtract(const Duration(minutes: 5)),
           ),
         );
 
